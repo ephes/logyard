@@ -2,6 +2,7 @@
 
 import argparse
 import bisect
+from contextlib import suppress
 from itertools import pairwise
 import json
 import math
@@ -701,6 +702,19 @@ def validate_dashboard(dashboard):
         check_variable_query_scope(variable, names)
 
 
+def write_cli_line(stream, message):
+    if stream is None:
+        return False
+    try:
+        print(message, file=stream, flush=True)
+    except (OSError, ValueError):
+        # Close the failed stream so interpreter shutdown cannot retry its buffer.
+        with suppress(OSError):
+            stream.close()
+        return False
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path", nargs="?", type=Path, default=DEFAULT_PATH)
@@ -714,10 +728,10 @@ def main():
             error = "dashboard nesting is too deep"
         prefix = f"Invalid dashboard {diagnostic_text(str(path))}: "
         message = diagnostic_text(str(error), MAX_DIAGNOSTIC_BYTES - len(prefix) - 1)
-        print(prefix + message, file=sys.stderr)
+        write_cli_line(sys.stderr, prefix + message)
         return 1
-    print(f"Valid dashboard: {diagnostic_text(str(path))}")
-    return 0
+    receipt = f"Valid dashboard: {diagnostic_text(str(path))}"
+    return 0 if write_cli_line(sys.stdout, receipt) else 1
 
 
 if __name__ == "__main__":
