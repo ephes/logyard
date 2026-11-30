@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Require saved host, service and level dropdown definitions to match their
+  validated queries.
+- Require the host, service and level dropdowns to refresh on dashboard time
+  range changes.
 - Reject saved relative time overrides and time shifts on specialized dashboard
   panels so they use the dashboard time range.
 - Require the provisioned dashboard to open on the last 30 minutes.
