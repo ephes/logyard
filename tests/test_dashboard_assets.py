@@ -908,14 +908,31 @@ class DashboardAdmissionTests(unittest.TestCase):
             code = main()
         return subprocess.CompletedProcess([], code, output.getvalue(), errors.getvalue())
 
-    def run_cli(self, content):
+    def run_cli(self, content, *, stdout=subprocess.PIPE, stderr=subprocess.PIPE):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "synthetic.json"
             path.write_bytes(content)
             return subprocess.run(
                 [sys.executable, "-m", "scripts.check_dashboard", str(path)],
-                cwd=DEFAULT_PATH.parents[4], capture_output=True, text=True, timeout=5,
+                cwd=DEFAULT_PATH.parents[4], stdout=stdout, stderr=stderr, text=True, timeout=5,
             )
+
+    def run_cli_with_closed_pipe(self, content, stream):
+        read_fd, write_fd = os.pipe()
+        os.close(read_fd)
+        with os.fdopen(write_fd, "wb") as writer:
+            return self.run_cli(content, **{stream: writer})
+
+    def test_cli_with_closed_stdout(self):
+        result = self.run_cli_with_closed_pipe(DEFAULT_PATH.read_bytes(), "stdout")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr, "")
+
+        result = self.run_cli_with_closed_pipe(b"{", "stdout")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Invalid dashboard", result.stderr)
+        self.assertIn("Expecting property name", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
 
     def assert_invalid(self, result, diagnostic):
         self.assertEqual(result.returncode, 1)
