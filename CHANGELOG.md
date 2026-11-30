@@ -2,12 +2,13 @@
 
 ## Unreleased
 
+- Require dashboard overview panels 3, 7 and 9 to be visible at startup.
 - Require saved host, service and level dropdown definitions to match their
   validated queries.
 - Require the host, service and level dropdowns to refresh on dashboard time
   range changes.
-- Reject saved relative time overrides and time shifts on specialized dashboard
-  panels so they use the dashboard time range.
+- Reject saved relative time overrides and time shifts on all query panels,
+  including saved children of collapsed rows, so they use the dashboard time range.
 - Require the provisioned dashboard to open on the last 30 minutes.
 - Reject integers outside the browser-safe range anywhere in a dashboard,
   including extension fields.

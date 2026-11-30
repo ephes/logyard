@@ -414,15 +414,23 @@ class DashboardAssetTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, f"panel {panel_id}: requires type {expected_type}$"):
                     validate_dashboard(dashboard)
 
-    def test_specialized_query_panels_can_be_renamed_and_nested(self):
+    def test_renamed_volume_panel_must_stay_visible(self):
         panels = self.dashboard["panels"]
         index = next(i for i, panel in enumerate(panels) if panel["id"] == 7)
         panel = panels[index]
         panel["title"] = "Renamed"
         validate_dashboard(self.dashboard)
         panels.pop(index)
-        panels.append(row([panel]))
-        validate_dashboard(self.dashboard)
+        for nested in (False, True):
+            with self.subTest(nested=nested):
+                parent = row([panel])
+                if nested:
+                    parent = dict(row([parent]), id=100)
+                dashboard = dict(self.dashboard, panels=[*panels, parent])
+                with self.assertRaisesRegex(
+                    ValueError, r"^required panel 7 is hidden in a collapsed row$",
+                ):
+                    validate_dashboard(dashboard)
 
     def test_specialized_panels_reject_saved_time_overrides(self):
         for field, value in (("timeFrom", "15m"), ("timeShift", "1h")):
@@ -449,6 +457,29 @@ class DashboardAssetTests(unittest.TestCase):
                         panel["timeFrom"] = cleared
                         panel["timeShift"] = cleared
                 validate_dashboard(self.dashboard)
+
+    def test_additional_logs_panel_uses_the_dashboard_time_window(self):
+        recent_logs = next(panel for panel in self.dashboard["panels"] if panel["id"] == 8)
+        for nested in (False, True):
+            with self.subTest(nested=nested):
+                panel = copy.deepcopy(recent_logs)
+                panel.update(id=100, title="Extra Logs")
+                panel["gridPos"]["y"] = 100
+                dashboard = dict(self.dashboard, panels=[
+                    *self.dashboard["panels"], row([panel]) if nested else panel,
+                ])
+                for field, value in (("timeFrom", "15m"), ("timeShift", "1h")):
+                    panel[field] = value
+                    with self.subTest(field=field):
+                        with self.assertRaisesRegex(
+                            ValueError, f"panel 100: {field} must be unset",
+                        ):
+                            validate_dashboard(dashboard)
+                    for cleared in (None, ""):
+                        panel[field] = cleared
+                        validate_dashboard(dashboard)
+                    del panel[field]
+                validate_dashboard(dashboard)
 
     def test_misplaced_targets_are_rejected_on_nested_rows(self):
         dashboard = copy.deepcopy(self.dashboard)
@@ -1319,12 +1350,12 @@ class DashboardPanelBudgetTests(unittest.TestCase):
                 with self.subTest(nested=nested, count=count):
                     dashboard = self.dashboard_with_panels(count)
                     if nested:
-                        children = dashboard["panels"][:-2]
+                        children = dashboard["panels"][3:-2]
                         inner = row(children)
                         inner["id"] = 2
                         outer = row([inner])
                         outer["id"] = 1
-                        dashboard["panels"] = [outer]
+                        dashboard["panels"] = dashboard["panels"][:3] + [outer]
                     if count == self.LIMIT:
                         validate_dashboard(dashboard)
                     else:
