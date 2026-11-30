@@ -934,6 +934,11 @@ class DashboardAdmissionTests(unittest.TestCase):
         self.assertIn("Expecting property name", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
 
+    def test_cli_with_closed_stderr(self):
+        result = self.run_cli_with_closed_pipe(b"{", "stderr")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+
     def assert_invalid(self, result, diagnostic):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, "")

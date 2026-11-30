@@ -303,6 +303,7 @@ newlines and Unicode direction marks cannot act on the terminal. The same path
 escaping applies to success output. Validation never rewrites the asset.
 The CLI exits 0 after validating the asset and flushing its success receipt to
 stdout. If writing or flushing that receipt fails, the CLI exits 1.
+Invalid assets exit 1 even if the diagnostic cannot be written to stderr.
 It checks this asset's structure, not the full Grafana schema or LogQL syntax.
 Synthetic fixtures cover invalid assets and dropdown scope without network
 access, provisioning or real logs. Run both commands locally before handing off

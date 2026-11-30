@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Return exit 1 if the dashboard checker cannot deliver its success receipt to stdout.
+- Preserve the dashboard checker's invalid-asset exit status if stderr fails.
 - Require dashboard overview panels 3, 7 and 9 to be visible at startup.
 - Require saved host, service and level dropdown definitions to match their
   validated queries.

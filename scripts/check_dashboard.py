@@ -728,7 +728,7 @@ def main():
             error = "dashboard nesting is too deep"
         prefix = f"Invalid dashboard {diagnostic_text(str(path))}: "
         message = diagnostic_text(str(error), MAX_DIAGNOSTIC_BYTES - len(prefix) - 1)
-        print(prefix + message, file=sys.stderr)
+        write_cli_line(sys.stderr, prefix + message)
         return 1
     receipt = f"Valid dashboard: {diagnostic_text(str(path))}"
     return 0 if write_cli_line(sys.stdout, receipt) else 1
