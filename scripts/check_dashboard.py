@@ -515,6 +515,8 @@ def validate_dashboard(dashboard):
             refresh = variable.get("refresh")
             require(type(refresh) is int and refresh == 2,
                     f"{display_name}: refresh must be 2 (On Time Range Change)")
+            require(variable.get("definition") == variable["query"],
+                    f"{display_name}: definition must match query")
             for option in ("includeAll", "multi"):
                 require(option not in variable or type(variable[option]) is bool,
                         f"{display_name}: {option} must be a boolean")

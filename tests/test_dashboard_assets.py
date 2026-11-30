@@ -522,10 +522,14 @@ class DashboardAssetTests(unittest.TestCase):
                 key = "expr" if "expr" in node else "query"
                 original = node[key]
                 node[key] = reference
+                if key == "query":
+                    node["definition"] = reference
                 with self.subTest(reference=reference, key=key):
                     with self.assertRaisesRegex(ValueError, "undefined variable"):
                         validate_dashboard(self.dashboard)
                 node[key] = original
+                if key == "query":
+                    node["definition"] = original
 
     def test_defined_formatted_variables_and_allowed_builtins(self):
         self.dashboard["panels"][1]["targets"][0]["expr"] = (
@@ -595,7 +599,8 @@ class DashboardAssetTests(unittest.TestCase):
                         query[:-1] + " # c\n)"):
             with self.subTest(query=changed):
                 dashboard = copy.deepcopy(self.dashboard)
-                dashboard["templating"]["list"][host]["query"] = changed
+                variable = dashboard["templating"]["list"][host]
+                variable.update(query=changed, definition=changed)
                 with self.assertRaisesRegex(ValueError, "invalid query scope"):
                     validate_dashboard(dashboard)
 
@@ -631,7 +636,8 @@ class DashboardAssetTests(unittest.TestCase):
         variables = self.dashboard["templating"]["list"]
         host = next(index for index, variable in enumerate(variables)
                     if variable["name"] == "host")
-        variables[host]["query"] += " # $level"
+        query = variables[host]["query"] + " # $level"
+        variables[host].update(query=query, definition=query)
         with self.assertRaisesRegex(ValueError,
                                     "variable dependency cycle: host -> level -> host"):
             validate_dashboard(self.dashboard)
@@ -647,7 +653,9 @@ class DashboardAssetTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "undefined variable missing"):
                     validate_dashboard(dashboard)
         dashboard = copy.deepcopy(self.dashboard)
-        dashboard["templating"]["list"][0]["query"] += ' # ignored\n $service'
+        variable = dashboard["templating"]["list"][0]
+        query = variable["query"] + ' # ignored\n $service'
+        variable.update(query=query, definition=query)
         with self.assertRaisesRegex(ValueError, "variable dependency cycle"):
             validate_dashboard(dashboard)
 
@@ -674,11 +682,11 @@ class DashboardAssetTests(unittest.TestCase):
         for reference in ("$service", "${service:regex}", "[[service:regex]]", "$host"):
             with self.subTest(reference=reference):
                 dashboard = copy.deepcopy(self.dashboard)
-                dashboard["templating"]["list"][0]["query"] = reference
+                dashboard["templating"]["list"][0].update(query=reference, definition=reference)
                 with self.assertRaisesRegex(ValueError, "variable dependency cycle"):
                     validate_dashboard(dashboard)
         # A longer cycle must also be rejected.
-        self.dashboard["templating"]["list"][0]["query"] = "$level"
+        self.dashboard["templating"]["list"][0].update(query="$level", definition="$level")
         with self.assertRaisesRegex(ValueError, "variable dependency cycle"):
             validate_dashboard(self.dashboard)
 
@@ -687,6 +695,8 @@ class DashboardAssetTests(unittest.TestCase):
         variables[0]["query"] = 'label_values({source_type="journald", time="$__from"}, host)'
         variables[1]["query"] = variables[1]["query"].replace('"$host"', '"${host}"')
         variables[2]["query"] = variables[2]["query"].replace('"$service"', '"[[service]]"')
+        for variable in variables:
+            variable["definition"] = variable["query"]
         # Declaration order does not determine the dependency order.
         self.dashboard["templating"]["list"].reverse()
         validate_dashboard(self.dashboard)
@@ -730,15 +740,16 @@ def synthetic_dashboard():
         service='source_type="journald", host=~"$host"',
         level='source_type="journald", host=~"$host", service=~"$service"',
     )
+    variables = []
+    for name, scope in scopes.items():
+        query = f"label_values({{{scope}}}, {name})"
+        variables.append(dict(name=name, type="query", includeAll=True, refresh=2,
+                              query=query, definition=query,
+                              datasource=dict(type="loki", uid="logyard-loki")))
     return dict(
         uid="logyard-home", title="Synthetic", schemaVersion=1, refresh="10s",
         time={"from": "now-30m", "to": "now"},
-        templating=dict(list=[
-            dict(name=name, type="query", includeAll=True, refresh=2,
-                 query=f"label_values({{{scope}}}, {name})",
-                 datasource=dict(type="loki", uid="logyard-loki"))
-            for name, scope in scopes.items()
-        ]),
+        templating=dict(list=variables),
         panels=[dict(id=1, title="Text", type="text",
                      gridPos=dict(x=0, y=0, w=24, h=1))] + required_panels(),
     )

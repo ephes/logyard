@@ -192,7 +192,9 @@ selector once and reuses the matchers to verify the required dropdown scope.
 This keeps service choices within the selected host and level choices within the selected
 host/service. The `host`, `service` and `level` dropdowns must set `refresh` to
 the integer `2` (Grafana's On Time Range Change) so their choices follow the
-selected time window. For these dropdowns, `includeAll` and `multi` must be booleans
+selected time window. Keep their saved `definition` text identical to `query`,
+including whitespace, so the Grafana editor opens with the validated query.
+For these dropdowns, `includeAll` and `multi` must be booleans
 when present (omission means false), and at least one must be true: Grafana's
 Loki datasource otherwise bypasses literal regex escaping. `allValue` may be
 omitted, null or empty for Grafana's default expansion, or exactly `.*` to select

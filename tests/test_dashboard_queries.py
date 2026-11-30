@@ -148,6 +148,20 @@ class DashboardVariableQueryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "^service: refresh must be 2"):
             validate_dashboard(self.dashboard)
 
+    def test_scoped_dropdown_definitions_must_match_their_queries(self):
+        validate_dashboard(self.dashboard)
+        for index, original in enumerate(self.dashboard["templating"]["list"]):
+            name = original["name"]
+            for definition in (f"label_values({name})", original["query"] + " ", "$missing", None, {}):
+                with self.subTest(name=name, definition=definition):
+                    dashboard = copy.deepcopy(self.dashboard)
+                    dashboard["templating"]["list"][index]["definition"] = definition
+                    with self.assertRaisesRegex(ValueError, f"^{name}: definition must match query$"):
+                        validate_dashboard(dashboard)
+        del self.dashboard["templating"]["list"][1]["definition"]
+        with self.assertRaisesRegex(ValueError, "^service: definition must match query$"):
+            validate_dashboard(self.dashboard)
+
     def test_scoped_custom_all_values_are_allowlisted(self):
         for index in range(3):
             for value in ('"} or {source_type="other', ".+", "$host", " .*", 0, False, [], {}):
@@ -197,7 +211,8 @@ class DashboardVariableQueryTests(unittest.TestCase):
                     # and the exact missing-filter diagnostic is asserted.
                     remaining = ", ".join('unrelated="synthetic"' if part == matcher else part
                                           for part in body.split(", "))
-                    variable["query"] = original["query"].replace(body, remaining)
+                    query = original["query"].replace(body, remaining)
+                    variable.update(query=query, definition=query)
                     label = matcher.split("=")[0]
                     with self.assertRaisesRegex(ValueError, f"variable .*query scope: expected {label} filter"):
                         validate_dashboard(dashboard)
@@ -211,7 +226,8 @@ class DashboardVariableQueryTests(unittest.TestCase):
             with self.subTest(variable=name, label=label):
                 dashboard = copy.deepcopy(self.dashboard)
                 variable = dashboard["templating"]["list"][index]
-                variable["query"] = variable["query"].replace("}", f", {duplicate}}}", 1)
+                query = variable["query"].replace("}", f", {duplicate}}}", 1)
+                variable.update(query=query, definition=query)
                 with self.assertRaisesRegex(
                     ValueError, f"variable {name}: invalid query scope: repeated {label} matcher"
                 ):
@@ -229,7 +245,7 @@ class DashboardVariableQueryTests(unittest.TestCase):
             ):
                 with self.subTest(variable=name, query=query):
                     dashboard = copy.deepcopy(self.dashboard)
-                    dashboard["templating"]["list"][index]["query"] = query
+                    dashboard["templating"]["list"][index].update(query=query, definition=query)
                     with self.assertRaisesRegex(ValueError, "variable .*query scope"):
                         validate_dashboard(dashboard)
 
@@ -240,9 +256,8 @@ class DashboardVariableQueryTests(unittest.TestCase):
                             'host=~"[[host:text]]"', 'host=~"prefix-$host"'):
             with self.subTest(replacement=replacement):
                 dashboard = copy.deepcopy(self.dashboard)
-                dashboard["templating"]["list"][1]["query"] = original.replace(
-                    'host=~"$host"', replacement,
-                )
+                query = original.replace('host=~"$host"', replacement)
+                dashboard["templating"]["list"][1].update(query=query, definition=query)
                 with self.assertRaisesRegex(ValueError, "variable service:.*query scope"):
                     validate_dashboard(dashboard)
 
@@ -254,7 +269,8 @@ class DashboardVariableQueryTests(unittest.TestCase):
                     query = variable["query"].replace('"', quote)
                     for name in ("host", "service"):
                         query = query.replace(f"${name}", template.format(name=name))
-                    variable["query"] = " \n" + query.replace("label_values(", "label_values( \n ") + " \n"
+                    query = " \n" + query.replace("label_values(", "label_values( \n ") + " \n"
+                    variable.update(query=query, definition=query)
                 validate_dashboard(dashboard)
 
     def test_dropdown_choices_on_synthetic_streams_follow_parents(self):
@@ -394,9 +410,9 @@ class DashboardExtraVariableTests(unittest.TestCase):
                     dashboard["templating"]["list"][-1]["query"] = (
                         'label_values({source_type="journald", host=~"$host"}, environment)'
                     )
-                    variable = dict(name=name, type="query",
-                                    query='label_values({source_type="journald", host=~"$host", '
-                                          f'environment=~"{reference}"}}, service)',
+                    query = ('label_values({source_type="journald", host=~"$host", '
+                             f'environment=~"{reference}"}}, service)')
+                    variable = dict(name=name, type="query", query=query, definition=query,
                                     datasource=dict(type="loki", uid="logyard-loki"), includeAll=True, refresh=2)
                     if name == "service":
                         dashboard["templating"]["list"][1] = variable
@@ -422,7 +438,8 @@ class DashboardTargetScopeTests(unittest.TestCase):
         for _, target in query_targets(dashboard["panels"]):
             target["expr"] = target["expr"].replace("{", "{" + extra_matchers, 1)
         for variable in dashboard["templating"]["list"]:
-            variable["query"] = variable["query"].replace("{", "{" + extra_matchers, 1)
+            query = variable["query"].replace("{", "{" + extra_matchers, 1)
+            variable.update(query=query, definition=query)
 
         diagnostics = Counter()
 
@@ -493,7 +510,8 @@ class DashboardTargetScopeTests(unittest.TestCase):
         for index, name in ((1, "host"), (2, "service")):
             dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))
             variable = dashboard["templating"]["list"][index]
-            variable["query"] = variable["query"].replace(f'"${name}"', f'`${{{name}:regex}}`')
+            query = variable["query"].replace(f'"${name}"', f'`${{{name}:regex}}`')
+            variable.update(query=query, definition=query)
             with self.assertRaisesRegex(ValueError, "unsupported .* selector formatter"):
                 validate_dashboard(dashboard)
 
@@ -602,7 +620,8 @@ class DashboardTargetScopeTests(unittest.TestCase):
         target = dashboard["panels"][1]["targets"][0]
         target["expr"] = target["expr"].replace("{", "{" + matchers, 1)
         variable = dashboard["templating"]["list"][0]
-        variable["query"] = variable["query"].replace("{", "{" + matchers, 1)
+        query = variable["query"].replace("{", "{" + matchers, 1)
+        variable.update(query=query, definition=query)
         validate_dashboard(dashboard)
 
     def test_level_exceptions_follow_panel_ids_after_title_changes(self):
@@ -816,7 +835,9 @@ class DashboardScopedInterpolationTests(unittest.TestCase):
                     validate_dashboard(dashboard)
             with self.subTest(reference=reference, field="variable"):
                 dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))
-                dashboard["templating"]["list"][0]["query"] += f" {reference}"
+                variable = dashboard["templating"]["list"][0]
+                query = variable["query"] + f" {reference}"
+                variable.update(query=query, definition=query)
                 with self.assertRaisesRegex(
                     ValueError, "variable host: invalid query: unsupported variable reference syntax"
                 ):
