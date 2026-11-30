@@ -134,6 +134,20 @@ class DashboardVariableQueryTests(unittest.TestCase):
     def setUp(self):
         self.dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))
 
+    def test_scoped_dropdowns_require_time_range_refresh(self):
+        validate_dashboard(self.dashboard)
+        for index, original in enumerate(self.dashboard["templating"]["list"]):
+            name = original["name"]
+            for value in (0, 1, "2", 2.0, None):
+                with self.subTest(name=name, refresh=value):
+                    dashboard = copy.deepcopy(self.dashboard)
+                    dashboard["templating"]["list"][index]["refresh"] = value
+                    with self.assertRaisesRegex(ValueError, f"^{name}: refresh must be 2"):
+                        validate_dashboard(dashboard)
+        del self.dashboard["templating"]["list"][1]["refresh"]
+        with self.assertRaisesRegex(ValueError, "^service: refresh must be 2"):
+            validate_dashboard(self.dashboard)
+
     def test_scoped_custom_all_values_are_allowlisted(self):
         for index in range(3):
             for value in ('"} or {source_type="other', ".+", "$host", " .*", 0, False, [], {}):
@@ -383,7 +397,7 @@ class DashboardExtraVariableTests(unittest.TestCase):
                     variable = dict(name=name, type="query",
                                     query='label_values({source_type="journald", host=~"$host", '
                                           f'environment=~"{reference}"}}, service)',
-                                    datasource=dict(type="loki", uid="logyard-loki"), includeAll=True)
+                                    datasource=dict(type="loki", uid="logyard-loki"), includeAll=True, refresh=2)
                     if name == "service":
                         dashboard["templating"]["list"][1] = variable
                     else:

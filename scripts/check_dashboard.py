@@ -512,6 +512,9 @@ def validate_dashboard(dashboard):
                 f"{display_name}: missing query")
         require(variable.get("datasource") == LOKI, f"{display_name}: expected Loki datasource {LOKI}")
         if name in ("host", "service", "level"):
+            refresh = variable.get("refresh")
+            require(type(refresh) is int and refresh == 2,
+                    f"{display_name}: refresh must be 2 (On Time Range Change)")
             for option in ("includeAll", "multi"):
                 require(option not in variable or type(variable[option]) is bool,
                         f"{display_name}: {option} must be a boolean")

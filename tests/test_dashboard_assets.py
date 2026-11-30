@@ -734,7 +734,8 @@ def synthetic_dashboard():
         uid="logyard-home", title="Synthetic", schemaVersion=1, refresh="10s",
         time={"from": "now-30m", "to": "now"},
         templating=dict(list=[
-            dict(name=name, type="query", includeAll=True, query=f"label_values({{{scope}}}, {name})",
+            dict(name=name, type="query", includeAll=True, refresh=2,
+                 query=f"label_values({{{scope}}}, {name})",
                  datasource=dict(type="loki", uid="logyard-loki"))
             for name, scope in scopes.items()
         ]),
