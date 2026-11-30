@@ -565,7 +565,6 @@ def validate_dashboard(dashboard):
             if required_type is not None:
                 require(panel_type == required_type,
                         f"panel {panel_id}: requires type {required_type}")
-                check_panel_time_window(panel, panel_id)
             if panel_type not in QUERY_MODES and panel_type not in NON_QUERY_PANEL_TYPES:
                 raise ValueError(f"panel {panel_id}: unsupported panel type {diagnostic_text(panel_type)}")
             expected_mode = QUERY_MODES.get(panel_type)
@@ -591,6 +590,7 @@ def validate_dashboard(dashboard):
             require(y + h <= MAX_SAFE_INTEGER,
                     f"panel {panel_id}: gridPos bottom exceeds the browser-safe integer limit")
             if expected_mode is not None:
+                check_panel_time_window(panel, panel_id)
                 require(panel.get("datasource") == LOKI,
                         f"panel {panel_id}: expected Loki datasource {LOKI}")
                 targets = panel.get("targets")
