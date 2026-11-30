@@ -133,10 +133,12 @@ Other labels can combine multiple matchers subject to the existing selector rule
 Ordinary panels also require `level=~"$level"`. The error panels (IDs 3 and 9)
 require `level=~"error|critical|alert|emerg"`. Log Volume by Level (ID 7) must omit
 level matchers to compare all levels. These exceptions cannot reference `$level`.
-The dashboard must contain all three specialized panels. ID 3 must be a
+All three specialized panels must be visible when the dashboard opens.
+Keep them at the top level, including when grouping them under an expanded row.
+ID 3 must be a
 `stat` panel with `instant` targets, ID 7 a `timeseries` panel with `range`
 targets, and ID 9 a `logs` panel with `range` targets. These roles follow the
-panel IDs through title changes and moves into collapsed rows.
+panel IDs through title changes.
 These panels follow the time range selected in the dashboard time picker.
 For both `timeFrom` and `timeShift`, omit the field or set it to `null` or an
 empty string.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Require dashboard overview panels 3, 7 and 9 to be visible at startup.
 - Require saved host, service and level dropdown definitions to match their
   validated queries.
 - Require the host, service and level dropdowns to refresh on dashboard time

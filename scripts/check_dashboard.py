@@ -539,9 +539,10 @@ def validate_dashboard(dashboard):
         check_references(variable["query"], logql=True)
 
     panel_ids = set()
+    visible_panel_ids = set()
     layout_scopes = []
 
-    def check_panels(panels):
+    def check_panels(panels, *, visible):
         require(isinstance(panels, list), "panels must be a list")
         if panels:
             layout_scopes.append(panels)
@@ -551,6 +552,8 @@ def validate_dashboard(dashboard):
             require(type(panel_id) is int and panel_id > 0 and panel_id not in panel_ids,
                     f"invalid or duplicate panel id at index {panel_index}")
             panel_ids.add(panel_id)
+            if visible:
+                visible_panel_ids.add(panel_id)
             required_type = SPECIALIZED_PANEL_TYPES.get(panel_id)
             panel_id = diagnostic_text(panel_id)
             require(len(panel_ids) <= MAX_PANELS,
@@ -625,11 +628,11 @@ def validate_dashboard(dashboard):
                 require(any(not target.get("hide", False) for target in targets),
                         f"panel {panel_id}: needs at least one visible target")
             if "panels" in panel:
-                check_panels(panel["panels"])
+                check_panels(panel["panels"], visible=False)
 
     panels = dashboard.get("panels")
     require(isinstance(panels, list) and panels, "dashboard panels must be a nonempty list")
-    check_panels(panels)
+    check_panels(panels, visible=True)
     for value, _, owner, key in _walk_dashboard(dashboard):
         if isinstance(value, str) and (owner, key) not in query_fields:
             check_references(value)
@@ -658,6 +661,8 @@ def validate_dashboard(dashboard):
 
     for panel_id in SPECIALIZED_PANEL_TYPES:
         require(panel_id in panel_ids, f"missing required panel {panel_id}")
+        require(panel_id in visible_panel_ids,
+                f"required panel {panel_id} is hidden in a collapsed row")
 
     dependencies = {
         # Grafana finds dependencies in the whole query text, comments included.
