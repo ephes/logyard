@@ -272,16 +272,17 @@ inside a `#` line comment is not reported as undefined. Comments do not hide
 references otherwise: Grafana interpolates and resolves dependencies over the whole
 query text, so references in comments still count for the dependency graph and the
 fixed-level panel exceptions (a value with a newline would end the comment).
-The target scope checks share one reference set from the full query. The
-undefined-variable check uses a separate set that excludes line comments.
-For dropdown queries, the syntax check collects names across the full query
-and reuses the declared names for dependency and selector scope checks.
-Variable queries with line comments use the comment-free text for undefined
-references. The `label_values(selector, label)` wrapper of the host, service and level variables is
-checked on the raw query: a comment inside or after it fails, because Grafana would
-then fall back to a label-names query. References inside double-quoted or backtick
-strings always count, even after a literal `#`. Titles, descriptions, variable metadata and other strings keep
-ordinary reference checking; they do not use LogQL comment rules.
+For panel targets and dropdown queries, the syntax check collects references
+across the full query. The checker reuses them for target scope and uses the
+declared names for dropdown dependency and selector scope checks. Undefined
+reference checks also reuse those names when there are no line comments, and
+scan the comment-free text when there are comments.
+The checker validates the `label_values(selector, label)` wrapper of the host,
+service and level variables in the raw query. A comment inside or after it fails
+because Grafana would fall back to a label-names query. References inside
+double-quoted or backtick strings always count, even after a literal `#`.
+Titles, descriptions, variable metadata and other strings follow ordinary
+reference checking and do not use LogQL comment rules.
 Dependency graphs are walked iteratively: long acyclic chains and shared
 dependencies are supported within the variable and asset byte limits,
 independently of Python's recursion limit. Cycle diagnostics start at the repeated variable and show up

@@ -174,9 +174,7 @@ def check_reference_syntax(query, context, *, references=None):
             references.add(next(group for group in reference.groups() if group is not None))
 
 
-def variable_references(query, *, logql=False):
-    if logql:
-        query = without_query_comments(query)
+def variable_references(query):
     return {
         next(group for group in match.groups() if group is not None)
         for match in VARIABLE.finditer(query)
@@ -378,13 +376,12 @@ def check_variable_query_scope(variable, variable_names, *, references=None):
     check_scoped_interpolation(query, context)
 
 
-def check_target_scope(panel, target, variable_names):
+def check_target_scope(panel, target, variable_names, *, references):
     """Enforce this asset's label policy, without parsing LogQL expressions."""
     panel_id = panel["id"]
     context = (f"panel {diagnostic_text(panel_id)}: "
                f"target {diagnostic_text(target['refId'])}: invalid query scope")
     query = target["expr"]
-    references = variable_references(query)
     check_executable_variables(references, context, variable_names)
     selectors = stream_selectors(query)
     if not selectors:
@@ -539,14 +536,17 @@ def validate_dashboard(dashboard):
         for name in references:
             require(name in names or name in BUILTINS, f"undefined variable {diagnostic_text(name)}")
 
+    def check_query_references(query, context):
+        references = set()
+        check_reference_syntax(query, context, references=references)
+        uncommented = without_query_comments(query)
+        check_references(references if uncommented == query else variable_references(uncommented))
+        return references
+
     dependencies = {}
     for variable in variables:
         name, query = variable["name"], variable["query"]
-        references = set()
-        check_reference_syntax(query, f"variable {diagnostic_text(name)}: invalid query",
-                               references=references)
-        uncommented = without_query_comments(query)
-        check_references(references if uncommented == query else variable_references(uncommented))
+        references = check_query_references(query, f"variable {diagnostic_text(name)}: invalid query")
         # Grafana resolves declared references in comments too.
         dependencies[name] = references & names
 
@@ -622,8 +622,7 @@ def validate_dashboard(dashboard):
                             f"panel {panel_id}: invalid target refId "
                             "(use 1 to 64 ASCII letters, digits, underscores or hyphens)")
                     query_fields.add((id(target), "expr"))
-                    check_reference_syntax(target["expr"], f"panel {panel_id}: invalid target")
-                    check_references(variable_references(target["expr"], logql=True))
+                    references = check_query_references(target["expr"], f"panel {panel_id}: invalid target")
                     if ref_id in ref_ids:
                         raise ValueError(
                             f"panel {panel_id}: duplicate target refId {diagnostic_text(ref_id)}"
@@ -636,7 +635,7 @@ def validate_dashboard(dashboard):
                             f"panel {panel_id}: target queryType must be instant or range")
                     require(mode == expected_mode,
                             f"panel {panel_id}: {diagnostic_text(panel_type)} target queryType must be {expected_mode}")
-                    check_target_scope(panel, target, names)
+                    check_target_scope(panel, target, names, references=references)
                 require(any(not target.get("hide", False) for target in targets),
                         f"panel {panel_id}: needs at least one visible target")
             if "panels" in panel:
