@@ -276,7 +276,9 @@ For panel targets and dropdown queries, the syntax check collects references
 across the full query. The checker reuses them for target scope and uses the
 declared names for dropdown dependency and selector scope checks. Undefined
 reference checks also reuse those names when there are no line comments, and
-scan the comment-free text when there are comments.
+scan the comment-free text when there are comments. When one field contains
+multiple undefined references, the checker reports the first undefined name
+in ASCII lexicographic order.
 The checker validates the `label_values(selector, label)` wrapper of the host,
 service and level variables in the raw query. A comment inside or after it fails
 because Grafana would fall back to a label-names query. References inside

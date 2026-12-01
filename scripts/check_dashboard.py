@@ -533,8 +533,10 @@ def validate_dashboard(dashboard):
     query_fields = {(id(variable), "query") for variable in variables}
 
     def check_references(references):
-        for name in references:
-            require(name in names or name in BUILTINS, f"undefined variable {diagnostic_text(name)}")
+        undefined = min((name for name in references if name not in names and name not in BUILTINS),
+                        default=None)
+        if undefined is not None:
+            raise ValueError(f"undefined variable {diagnostic_text(undefined)}")
 
     def check_query_references(query, context):
         references = set()

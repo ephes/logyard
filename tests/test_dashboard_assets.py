@@ -963,13 +963,13 @@ class DashboardAdmissionTests(unittest.TestCase):
             code = main()
         return subprocess.CompletedProcess([], code, output.getvalue(), errors.getvalue())
 
-    def run_cli(self, content, *, stdout=subprocess.PIPE, stderr=subprocess.PIPE):
+    def run_cli(self, content, *, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=None):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "synthetic.json"
             path.write_bytes(content)
             return subprocess.run(
                 [sys.executable, "-m", "scripts.check_dashboard", str(path)],
-                cwd=DEFAULT_PATH.parents[4], stdout=stdout, stderr=stderr, text=True, timeout=5,
+                cwd=DEFAULT_PATH.parents[4], stdout=stdout, stderr=stderr, text=True, timeout=5, env=env,
             )
 
     def run_cli_with_closed_pipe(self, content, stream):
@@ -977,6 +977,23 @@ class DashboardAdmissionTests(unittest.TestCase):
         os.close(read_fd)
         with os.fdopen(write_fd, "wb") as writer:
             return self.run_cli(content, **{stream: writer})
+
+    def test_cli_reports_the_first_undefined_name_across_hash_seeds(self):
+        references = "$zebra ${middle:regex} [[aardvark]]"
+        for field in ("expr", "query", "title"):
+            dashboard = json.loads(DEFAULT_PATH.read_bytes())
+            if field == "expr":
+                dashboard["panels"][1]["targets"][0]["expr"] = references + " # $aaa_ignored"
+            elif field == "query":
+                dashboard["templating"]["list"][0].update(query=references, definition=references)
+            else:
+                dashboard[field] = "# " + references
+            content = json.dumps(dashboard).encode("utf-8")
+            for seed in ("1", "2"):
+                with self.subTest(field=field, seed=seed):
+                    result = self.run_cli(content, env=dict(os.environ, PYTHONHASHSEED=seed))
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stderr.partition(": ")[2], "undefined variable aardvark\n")
 
     def test_cli_with_closed_stdout(self):
         result = self.run_cli_with_closed_pipe(DEFAULT_PATH.read_bytes(), "stdout")
