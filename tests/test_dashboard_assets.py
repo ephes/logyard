@@ -981,6 +981,9 @@ class DashboardAdmissionTests(unittest.TestCase):
                 closed = Mock(spec=io.TextIOBase)
                 closed.write.side_effect = ValueError("write to closed stream")
                 closed.close.side_effect = ValueError("already closed")
+                # argparse on Python 3.14 probes the streams for color support.
+                closed.fileno.side_effect = io.UnsupportedOperation("fileno")
+                closed.isatty.return_value = False
                 streams = {"stdout": io.StringIO(), "stderr": io.StringIO()}
                 streams[failed_stream] = closed
                 content = DEFAULT_PATH.read_text(encoding="utf-8") if valid else "{"
