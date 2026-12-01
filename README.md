@@ -273,8 +273,11 @@ references otherwise: Grafana interpolates and resolves dependencies over the wh
 query text, so references in comments still count for the dependency graph and the
 fixed-level panel exceptions (a value with a newline would end the comment).
 The target scope checks share one reference set from the full query. The
-undefined-variable check uses a separate set that excludes line comments. The
-`label_values(selector, label)` wrapper of the host, service and level variables is
+undefined-variable check uses a separate set that excludes line comments.
+For dropdown queries, the syntax check collects names across the full query
+and reuses the declared names for dependency and selector scope checks.
+Variable queries with line comments use the comment-free text for undefined
+references. The `label_values(selector, label)` wrapper of the host, service and level variables is
 checked on the raw query: a comment inside or after it fails, because Grafana would
 then fall back to a label-names query. References inside double-quoted or backtick
 strings always count, even after a literal `#`. Titles, descriptions, variable metadata and other strings keep
@@ -304,6 +307,7 @@ escaping applies to success output. Validation never rewrites the asset.
 The CLI exits 0 after validating the asset and flushing its success receipt to
 stdout. If writing or flushing that receipt fails, the CLI exits 1.
 Invalid assets exit 1 even if the diagnostic cannot be written to stderr.
+An error while closing a failed output stream preserves that exit status.
 It checks this asset's structure, not the full Grafana schema or LogQL syntax.
 Synthetic fixtures cover invalid assets and dropdown scope without network
 access, provisioning or real logs. Run both commands locally before handing off

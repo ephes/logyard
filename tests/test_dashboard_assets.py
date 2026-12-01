@@ -13,7 +13,7 @@ import tempfile
 import tracemalloc
 from types import SimpleNamespace
 import unittest
-from unittest.mock import call, patch
+from unittest.mock import Mock, call, patch
 
 from scripts import check_dashboard
 from scripts.check_dashboard import DEFAULT_PATH, diagnostic_text, main, validate_dashboard
@@ -869,6 +869,38 @@ class DashboardVariableGraphTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, "")
 
+    def test_variable_queries_reuse_the_full_reference_scan(self):
+        dashboard = self.chain(self.LIMIT - 3)
+        variables = dashboard["templating"]["list"][3:]
+        for variable in variables:
+            variable["query"] = "x" * 3000 + " " + variable["query"]
+        last_query = variables[-1]["query"]
+        for suffix, error in (
+            ("", None),
+            (" # $missing", None),
+            (" # ${v0251:regex}", "variable dependency cycle: v0251 -> v0252 -> v0251"),
+            (" # ignored\n $missing", "undefined variable missing"),
+            (" # ${", "variable v0252: invalid query: unsupported variable reference syntax"),
+        ):
+            with self.subTest(suffix=suffix):
+                variables[-1]["query"] = last_query + suffix
+                queries = {variable["query"]: variable["name"] for variable in variables}
+                self.assertLess(len(json.dumps(dashboard).encode("utf-8")),
+                                check_dashboard.MAX_ASSET_BYTES)
+                with patch.object(check_dashboard, "VARIABLE",
+                                  wraps=check_dashboard.VARIABLE) as pattern:
+                    if error is None:
+                        validate_dashboard(dashboard)
+                    else:
+                        with self.assertRaisesRegex(ValueError, f"^{error}$"):
+                            validate_dashboard(dashboard)
+                scanned = [queries[scan.args[0]] for scan in pattern.finditer.call_args_list
+                           if scan.args[0] in queries]
+                expected = set(queries.values())
+                if suffix == " # ${":
+                    expected.remove(variables[-1]["name"])
+                self.assertCountEqual(scanned, expected)
+
     def test_cycle_diagnostic_shows_only_cycle_members(self):
         for length, start, expected in (
             (9, "v0007", "v0007 -> v0008 -> v0007"),
@@ -938,6 +970,36 @@ class DashboardAdmissionTests(unittest.TestCase):
         result = self.run_cli_with_closed_pipe(b"{", "stderr")
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, "")
+
+    def test_cli_preserves_exit_status_when_retiring_a_closed_stream(self):
+        for valid, failed_stream, expected_status in (
+            (True, "stderr", 0),
+            (False, "stderr", 1),
+            (True, "stdout", 1),
+        ):
+            with self.subTest(valid=valid, failed_stream=failed_stream):
+                closed = Mock(spec=io.TextIOBase)
+                closed.write.side_effect = ValueError("write to closed stream")
+                closed.close.side_effect = ValueError("already closed")
+                # argparse on Python 3.14 probes the streams for color support.
+                closed.fileno.side_effect = io.UnsupportedOperation("fileno")
+                closed.isatty.return_value = False
+                streams = {"stdout": io.StringIO(), "stderr": io.StringIO()}
+                streams[failed_stream] = closed
+                content = DEFAULT_PATH.read_text(encoding="utf-8") if valid else "{"
+                with patch.object(check_dashboard, "read_asset", return_value=content), \
+                        patch.object(sys, "argv", ["check_dashboard"]), \
+                        redirect_stdout(streams["stdout"]), redirect_stderr(streams["stderr"]):
+                    self.assertEqual(main(), expected_status)
+
+                if expected_status == 0:
+                    self.assertIn("Valid dashboard", streams["stdout"].getvalue())
+                    closed.write.assert_not_called()
+                    closed.close.assert_not_called()
+                else:
+                    self.assertIn("Valid dashboard" if valid else "Invalid dashboard",
+                                  closed.write.call_args.args[0])
+                    closed.close.assert_called_once_with()
 
     def assert_invalid(self, result, diagnostic):
         self.assertEqual(result.returncode, 1)
