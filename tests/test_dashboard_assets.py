@@ -13,7 +13,7 @@ import tempfile
 import tracemalloc
 from types import SimpleNamespace
 import unittest
-from unittest.mock import call, patch
+from unittest.mock import Mock, call, patch
 
 from scripts import check_dashboard
 from scripts.check_dashboard import DEFAULT_PATH, diagnostic_text, main, validate_dashboard
@@ -938,6 +938,33 @@ class DashboardAdmissionTests(unittest.TestCase):
         result = self.run_cli_with_closed_pipe(b"{", "stderr")
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, "")
+
+    def test_cli_preserves_exit_status_when_retiring_a_closed_stream(self):
+        for valid, failed_stream, expected_status in (
+            (True, "stderr", 0),
+            (False, "stderr", 1),
+            (True, "stdout", 1),
+        ):
+            with self.subTest(valid=valid, failed_stream=failed_stream):
+                closed = Mock(spec=io.TextIOBase)
+                closed.write.side_effect = ValueError("write to closed stream")
+                closed.close.side_effect = ValueError("already closed")
+                streams = {"stdout": io.StringIO(), "stderr": io.StringIO()}
+                streams[failed_stream] = closed
+                content = DEFAULT_PATH.read_text(encoding="utf-8") if valid else "{"
+                with patch.object(check_dashboard, "read_asset", return_value=content), \
+                        patch.object(sys, "argv", ["check_dashboard"]), \
+                        redirect_stdout(streams["stdout"]), redirect_stderr(streams["stderr"]):
+                    self.assertEqual(main(), expected_status)
+
+                if expected_status == 0:
+                    self.assertIn("Valid dashboard", streams["stdout"].getvalue())
+                    closed.write.assert_not_called()
+                    closed.close.assert_not_called()
+                else:
+                    self.assertIn("Valid dashboard" if valid else "Invalid dashboard",
+                                  closed.write.call_args.args[0])
+                    closed.close.assert_called_once_with()
 
     def assert_invalid(self, result, diagnostic):
         self.assertEqual(result.returncode, 1)

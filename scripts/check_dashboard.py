@@ -709,7 +709,7 @@ def write_cli_line(stream, message):
         print(message, file=stream, flush=True)
     except (OSError, ValueError):
         # Close the failed stream so interpreter shutdown cannot retry its buffer.
-        with suppress(OSError):
+        with suppress(OSError, ValueError):
             stream.close()
         return False
     return True
