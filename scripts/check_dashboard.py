@@ -154,11 +154,12 @@ def without_query_comments(query):
     return "".join(parts)
 
 
-def check_reference_syntax(query, context):
+def check_reference_syntax(query, context, *, references=None):
     """Reference formats and field paths cannot hide LogQL string or comment syntax.
 
     Grafana replaces each whole reference before Loki tokenizes the query; this
     keeps the checker's string and comment tokenization the same either way.
+    If supplied, references collects names from the full query, including comments.
     """
     for opening in re.finditer(r"\$\{", query):
         require(VARIABLE.match(query, opening.start()),
@@ -169,6 +170,8 @@ def check_reference_syntax(query, context):
                  else text[2:-1] if text.startswith("${") else text[1:])
         require(not REFERENCE_SYNTAX.search(inner),
                 context + ": unsupported variable reference syntax")
+        if references is not None:
+            references.add(next(group for group in reference.groups() if group is not None))
 
 
 def variable_references(query, *, logql=False):
@@ -335,7 +338,7 @@ def check_executable_variables(references, context, variable_names):
         raise ValueError(context + f": unsupported additional variable {diagnostic_text(name)}")
 
 
-def check_variable_query_scope(variable, variable_names):
+def check_variable_query_scope(variable, variable_names, *, references=None):
     """Check selector interpolation plus the three filters' dropdown scope."""
     name = variable["name"]
     context = f"variable {diagnostic_text(name)}: invalid query scope"
@@ -343,7 +346,9 @@ def check_variable_query_scope(variable, variable_names):
     selectors = stream_selectors(query)
     matchers = []
     if selectors:
-        check_executable_variables(variable_references(query), context, variable_names)
+        if references is None:
+            references = variable_references(query)
+        check_executable_variables(references, context, variable_names)
         # Only a single selector can reach the required dropdown scope check.
         for selector in selectors:
             matchers = selector_matchers(selector, context)
@@ -530,14 +535,20 @@ def validate_dashboard(dashboard):
 
     query_fields = {(id(variable), "query") for variable in variables}
 
-    def check_references(value, *, logql=False):
-        for name in variable_references(value, logql=logql):
+    def check_references(references):
+        for name in references:
             require(name in names or name in BUILTINS, f"undefined variable {diagnostic_text(name)}")
 
+    dependencies = {}
     for variable in variables:
-        check_reference_syntax(variable["query"],
-                               f"variable {diagnostic_text(variable['name'])}: invalid query")
-        check_references(variable["query"], logql=True)
+        name, query = variable["name"], variable["query"]
+        references = set()
+        check_reference_syntax(query, f"variable {diagnostic_text(name)}: invalid query",
+                               references=references)
+        uncommented = without_query_comments(query)
+        check_references(references if uncommented == query else variable_references(uncommented))
+        # Grafana resolves declared references in comments too.
+        dependencies[name] = references & names
 
     panel_ids = set()
     visible_panel_ids = set()
@@ -612,7 +623,7 @@ def validate_dashboard(dashboard):
                             "(use 1 to 64 ASCII letters, digits, underscores or hyphens)")
                     query_fields.add((id(target), "expr"))
                     check_reference_syntax(target["expr"], f"panel {panel_id}: invalid target")
-                    check_references(target["expr"], logql=True)
+                    check_references(variable_references(target["expr"], logql=True))
                     if ref_id in ref_ids:
                         raise ValueError(
                             f"panel {panel_id}: duplicate target refId {diagnostic_text(ref_id)}"
@@ -636,7 +647,7 @@ def validate_dashboard(dashboard):
     check_panels(panels, visible=True)
     for value, _, owner, key in _walk_dashboard(dashboard):
         if isinstance(value, str) and (owner, key) not in query_fields:
-            check_references(value)
+            check_references(variable_references(value))
 
     # Check only siblings in each layout, after admitting the global panel
     # budget. Saved children occupy their own grid, separate from their header
@@ -665,11 +676,6 @@ def validate_dashboard(dashboard):
         require(panel_id in visible_panel_ids,
                 f"required panel {panel_id} is hidden in a collapsed row")
 
-    dependencies = {
-        # Grafana finds dependencies in the whole query text, comments included.
-        variable["name"]: variable_references(variable["query"]) & names
-        for variable in variables
-    }
     active = set()
     visited = set()
 
@@ -699,7 +705,7 @@ def validate_dashboard(dashboard):
                 stack.append((dependency, iter(sorted(dependencies[dependency]))))
 
     for variable in variables:
-        check_variable_query_scope(variable, names)
+        check_variable_query_scope(variable, names, references=dependencies[variable["name"]])
 
 
 def write_cli_line(stream, message):

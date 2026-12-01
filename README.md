@@ -273,8 +273,11 @@ references otherwise: Grafana interpolates and resolves dependencies over the wh
 query text, so references in comments still count for the dependency graph and the
 fixed-level panel exceptions (a value with a newline would end the comment).
 The target scope checks share one reference set from the full query. The
-undefined-variable check uses a separate set that excludes line comments. The
-`label_values(selector, label)` wrapper of the host, service and level variables is
+undefined-variable check uses a separate set that excludes line comments.
+For dropdown queries, the syntax check collects names across the full query
+and reuses the declared names for dependency and selector scope checks.
+Variable queries with line comments use the comment-free text for undefined
+references. The `label_values(selector, label)` wrapper of the host, service and level variables is
 checked on the raw query: a comment inside or after it fails, because Grafana would
 then fall back to a label-names query. References inside double-quoted or backtick
 strings always count, even after a literal `#`. Titles, descriptions, variable metadata and other strings keep
