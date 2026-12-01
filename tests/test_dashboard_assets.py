@@ -591,6 +591,28 @@ class DashboardAssetTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unexpected level variable"):
             validate_dashboard(dashboard)
 
+    def test_panel_queries_reuse_reference_scan_for_syntax_and_binding(self):
+        targets = self.dashboard["panels"][1]["targets"]
+        original = targets[0]
+        suffixes = (
+            "",
+            ' | line_format "# ${__range}"',
+            ' | line_format `# [[__range]]`',
+            ' # $missing "unbalanced\n | line_format "$__range"',
+        )
+        targets[:] = [
+            dict(original, refId=f"Q{index}", expr=original["expr"] + " " * index + suffix)
+            for index, suffix in enumerate(suffixes * 5, start=1)
+        ]
+        queries = {target["expr"] for target in targets}
+        with patch.object(check_dashboard, "VARIABLE", wraps=check_dashboard.VARIABLE) as pattern:
+            validate_dashboard(self.dashboard)
+        full_scans = [scan.args[0] for scan in pattern.finditer.call_args_list
+                      if scan.args[0] in queries]
+        # One scan validates reference syntax and collects names, and one
+        # checks the scoped filters' interpolation positions.
+        self.assertCountEqual(full_scans, list(queries) * 2)
+
     def test_error_target_shares_the_full_query_reference_inventory(self):
         for comment, error in (
             ("$missing", None),
@@ -604,7 +626,7 @@ class DashboardAssetTests(unittest.TestCase):
                 panel = next(panel for panel in dashboard["panels"] if panel["title"] == "Errors (15m)")
                 target = panel["targets"][0]
                 target["expr"] += f" # {comment}"
-                query = target["expr"]
+                uncommented = check_dashboard.without_query_comments(target["expr"])
                 with patch.object(check_dashboard, "variable_references",
                                   wraps=check_dashboard.variable_references) as references:
                     if error is None:
@@ -613,8 +635,9 @@ class DashboardAssetTests(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, error):
                             validate_dashboard(dashboard)
                 self.assertEqual(
-                    [scan for scan in references.call_args_list if scan.args == (query,)],
-                    [call(query, logql=True), call(query)],
+                    [scan for scan in references.call_args_list
+                     if scan.args[0] in (target["expr"], uncommented)],
+                    [call(uncommented)],
                 )
 
     def test_variable_query_comments_break_the_label_values_wrapper(self):
@@ -940,13 +963,13 @@ class DashboardAdmissionTests(unittest.TestCase):
             code = main()
         return subprocess.CompletedProcess([], code, output.getvalue(), errors.getvalue())
 
-    def run_cli(self, content, *, stdout=subprocess.PIPE, stderr=subprocess.PIPE):
+    def run_cli(self, content, *, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=None):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "synthetic.json"
             path.write_bytes(content)
             return subprocess.run(
                 [sys.executable, "-m", "scripts.check_dashboard", str(path)],
-                cwd=DEFAULT_PATH.parents[4], stdout=stdout, stderr=stderr, text=True, timeout=5,
+                cwd=DEFAULT_PATH.parents[4], stdout=stdout, stderr=stderr, text=True, timeout=5, env=env,
             )
 
     def run_cli_with_closed_pipe(self, content, stream):
@@ -954,6 +977,23 @@ class DashboardAdmissionTests(unittest.TestCase):
         os.close(read_fd)
         with os.fdopen(write_fd, "wb") as writer:
             return self.run_cli(content, **{stream: writer})
+
+    def test_cli_reports_the_first_undefined_name_across_hash_seeds(self):
+        references = "$zebra ${middle:regex} [[aardvark]]"
+        for field in ("expr", "query", "title"):
+            dashboard = json.loads(DEFAULT_PATH.read_bytes())
+            if field == "expr":
+                dashboard["panels"][1]["targets"][0]["expr"] = references + " # $aaa_ignored"
+            elif field == "query":
+                dashboard["templating"]["list"][0].update(query=references, definition=references)
+            else:
+                dashboard[field] = "# " + references
+            content = json.dumps(dashboard).encode("utf-8")
+            for seed in ("1", "2"):
+                with self.subTest(field=field, seed=seed):
+                    result = self.run_cli(content, env=dict(os.environ, PYTHONHASHSEED=seed))
+                    self.assertEqual(result.returncode, 1)
+                    self.assertTrue(result.stderr.endswith(": undefined variable aardvark\n"), result.stderr)
 
     def test_cli_with_closed_stdout(self):
         result = self.run_cli_with_closed_pipe(DEFAULT_PATH.read_bytes(), "stdout")

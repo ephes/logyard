@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Report the first undefined variable name in ASCII order within each dashboard field.
+- Reuse validated panel query references for undefined-variable and scope checks.
 - Reuse validated dropdown query references for dependency and selector scope checks.
 - Preserve the dashboard checker exit status when closing a failed output stream raises an error.
 - Return exit 1 if the dashboard checker cannot deliver its success receipt to stdout.
