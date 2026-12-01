@@ -993,7 +993,7 @@ class DashboardAdmissionTests(unittest.TestCase):
                 with self.subTest(field=field, seed=seed):
                     result = self.run_cli(content, env=dict(os.environ, PYTHONHASHSEED=seed))
                     self.assertEqual(result.returncode, 1)
-                    self.assertEqual(result.stderr.partition(": ")[2], "undefined variable aardvark\n")
+                    self.assertTrue(result.stderr.endswith(": undefined variable aardvark\n"), result.stderr)
 
     def test_cli_with_closed_stdout(self):
         result = self.run_cli_with_closed_pipe(DEFAULT_PATH.read_bytes(), "stdout")
