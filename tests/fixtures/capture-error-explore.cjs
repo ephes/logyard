@@ -47,10 +47,12 @@ loki.addAdHocFilters = expr => expr;
 async function capture() {
   const rows = [];
   for (const [environment, host, service] of [
-    ['prod', 'host-a', 'svc'],
+    // Grafana stores a selection of a multi-value variable as an array, also
+    // a single choice.
+    [['prod'], ['host-a'], ['svc']],
     [['prod', 'test'], ['a.b', 'c'], ['api', 'web']],
     [null, null, null],
-    ['p+q', 'a & b#%', 'a|b`/雪\\c'],
+    [['p+q'], ['a & b#%'], ['a|b`/雪\\c']],
   ]) {
     const selection = { environment, host, service, level: 'info' };
     loki.templateSrv = { replace: (expr, scope, format) => expr.replace(/\$(\w+)/g, (_, name) => {
