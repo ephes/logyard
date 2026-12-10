@@ -728,7 +728,8 @@
         }
       ],
       "title": "Errors and Critical Logs",
-      "type": "logs"
+      "type": "logs",
+      "description": "Open the panel menu (⋮) and choose Explore to continue with these error levels, filters and time range."
     }
   ],
   "refresh": "10s",
@@ -750,7 +751,7 @@
         "hide": 0,
         "includeAll": true,
         "label": "Environment",
-        "multi": false,
+        "multi": true,
         "name": "environment",
         "options": [],
         "query": "label_values({source_type=~\"journald|file\"}, environment)",
@@ -772,7 +773,7 @@
         "hide": 0,
         "includeAll": true,
         "label": "Host",
-        "multi": false,
+        "multi": true,
         "name": "host",
         "options": [],
         "query": "label_values({source_type=~\"journald|file\", environment=~\"$environment\"}, host)",
@@ -794,7 +795,7 @@
         "hide": 0,
         "includeAll": true,
         "label": "Service",
-        "multi": false,
+        "multi": true,
         "name": "service",
         "options": [],
         "query": "label_values({source_type=~\"journald|file\", environment=~\"$environment\", host=~\"$host\"}, service)",

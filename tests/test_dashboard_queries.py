@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import unittest
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 from scripts.check_dashboard import (
     check_scoped_interpolation, require, selector_matchers, stream_selectors, validate_dashboard,
@@ -25,6 +26,47 @@ def query_targets(panels):
         for target in panel.get("targets", []):
             yield panel, target
         yield from query_targets(panel.get("panels", []))
+
+
+class ErrorExploreTests(unittest.TestCase):
+    def test_panel_menu_destination(self):
+        dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))
+        panel = next(p for p in dashboard["panels"] if p["id"] == 9)
+        self.assertIn("Explore", panel["description"])
+        variables = {v["name"]: v for v in dashboard["templating"]["list"]}
+        target, = panel["targets"]
+        captures = Path(__file__).with_name("fixtures") / "error-explore.json"
+        for case in json.loads(captures.read_text(encoding="utf-8")):
+            selected = case["selection"]
+            with self.subTest(selected=selected):
+                url = urlsplit(case["href"])
+                self.assertEqual(url.path, "/explore")
+                params = parse_qs(url.query, strict_parsing=True)
+                self.assertEqual(params["schemaVersion"], ["1"])
+                pane, = json.loads(params["panes"][0]).values()
+                self.assertEqual(pane["datasource"], panel["datasource"]["uid"])
+                expected_range = ({"from": "1700000000000", "to": "1700000900000"}
+                                  if selected["host"] is None else {"from": "now-6h", "to": "now-1h"})
+                self.assertEqual(pane["range"], expected_range)
+                query, = pane["queries"]
+                # Build the expected target from the provisioned panel, including
+                # all static matchers and anything following the selector.
+                expr = target["expr"]
+                for name in ("environment", "host", "service"):
+                    choice = selected[name]
+                    variable = variables[name]
+                    if choice is None:
+                        self.assertTrue(variable["includeAll"])
+                        pattern = variable["allValue"]
+                    else:
+                        if isinstance(choice, list):
+                            self.assertTrue(variable["multi"])
+                        literals = choice if isinstance(choice, list) else [choice]
+                        regex = "|".join(re.sub(r"([\\.$^*{}\[\]+?()|])", r"\\\1", value)
+                                         for value in literals)
+                        pattern = json.dumps(regex, ensure_ascii=False)[1:-1]
+                    expr = expr.replace("$" + name, pattern)
+                self.assertEqual(query, dict(target, expr=expr))
 
 
 class DashboardQueryModeTests(unittest.TestCase):

@@ -72,6 +72,13 @@ by their contribution to Errors (15m), highest count first. With no matching
 errors the ranking is empty. Log Volume by Level compares all
 levels within the selected environment/host/service scope.
 
+To continue investigating, open the menu (⋮) on **Errors and Critical Logs** and
+choose **Explore**. Grafana opens the panel’s Loki query with the dashboard time
+range and the selected environments, hosts and services (one, several or All).
+The query keeps the panel’s error, critical, alert and emerg levels even when
+the dashboard level filter is set to info. The dashboard-wide Grafana Explore
+link opens a fresh search.
+
 Run the offline asset check and regressions from the repository root with
 Python 3.11+ (standard library only):
 

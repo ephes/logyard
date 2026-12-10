@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Point operators to the Explore action on Errors and Critical Logs, which carries
+  the filtered error query and time range into Explore. Environment, host and
+  service now support multiple selections.
+
 - Filter the landing dashboard by environment. All environments are selected on
   opening. Choosing one scopes the host, service and level lists, counts, rankings
   and log panels, including the fixed error views.

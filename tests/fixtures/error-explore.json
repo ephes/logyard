@@ -1,0 +1,47 @@
+[
+  {
+    "selection": {
+      "environment": "prod",
+      "host": "host-a",
+      "service": "svc",
+      "level": "info"
+    },
+    "href": "/explore?panes=%7B%22abc%22:%7B%22range%22:%7B%22from%22:%22now-6h%22,%22to%22:%22now-1h%22%7D,%22queries%22:%5B%7B%22datasource%22:%7B%22type%22:%22loki%22,%22uid%22:%22logyard-loki%22%7D,%22editorMode%22:%22code%22,%22expr%22:%22%7Bsource_type%3D~%5C%22journald%7Cfile%5C%22,%20environment%3D~%5C%22prod%5C%22,%20host%3D~%5C%22host-a%5C%22,%20service%3D~%5C%22svc%5C%22,%20level%3D~%5C%22error%7Ccritical%7Calert%7Cemerg%5C%22%7D%22,%22queryType%22:%22range%22,%22refId%22:%22A%22%7D%5D,%22datasource%22:%22logyard-loki%22%7D%7D&schemaVersion=1"
+  },
+  {
+    "selection": {
+      "environment": [
+        "prod",
+        "test"
+      ],
+      "host": [
+        "a.b",
+        "c"
+      ],
+      "service": [
+        "api",
+        "web"
+      ],
+      "level": "info"
+    },
+    "href": "/explore?panes=%7B%22abc%22:%7B%22range%22:%7B%22from%22:%22now-6h%22,%22to%22:%22now-1h%22%7D,%22queries%22:%5B%7B%22datasource%22:%7B%22type%22:%22loki%22,%22uid%22:%22logyard-loki%22%7D,%22editorMode%22:%22code%22,%22expr%22:%22%7Bsource_type%3D~%5C%22journald%7Cfile%5C%22,%20environment%3D~%5C%22prod%7Ctest%5C%22,%20host%3D~%5C%22a%5C%5C%5C%5C.b%7Cc%5C%22,%20service%3D~%5C%22api%7Cweb%5C%22,%20level%3D~%5C%22error%7Ccritical%7Calert%7Cemerg%5C%22%7D%22,%22queryType%22:%22range%22,%22refId%22:%22A%22%7D%5D,%22datasource%22:%22logyard-loki%22%7D%7D&schemaVersion=1"
+  },
+  {
+    "selection": {
+      "environment": null,
+      "host": null,
+      "service": null,
+      "level": "info"
+    },
+    "href": "/explore?panes=%7B%22abc%22:%7B%22range%22:%7B%22from%22:%221700000000000%22,%22to%22:%221700000900000%22%7D,%22queries%22:%5B%7B%22datasource%22:%7B%22type%22:%22loki%22,%22uid%22:%22logyard-loki%22%7D,%22editorMode%22:%22code%22,%22expr%22:%22%7Bsource_type%3D~%5C%22journald%7Cfile%5C%22,%20environment%3D~%5C%22.%2A%5C%22,%20host%3D~%5C%22.%2A%5C%22,%20service%3D~%5C%22.%2A%5C%22,%20level%3D~%5C%22error%7Ccritical%7Calert%7Cemerg%5C%22%7D%22,%22queryType%22:%22range%22,%22refId%22:%22A%22%7D%5D,%22datasource%22:%22logyard-loki%22%7D%7D&schemaVersion=1"
+  },
+  {
+    "selection": {
+      "environment": "p+q",
+      "host": "a & b#%",
+      "service": "a|b`/雪\\c",
+      "level": "info"
+    },
+    "href": "/explore?panes=%7B%22abc%22:%7B%22range%22:%7B%22from%22:%22now-6h%22,%22to%22:%22now-1h%22%7D,%22queries%22:%5B%7B%22datasource%22:%7B%22type%22:%22loki%22,%22uid%22:%22logyard-loki%22%7D,%22editorMode%22:%22code%22,%22expr%22:%22%7Bsource_type%3D~%5C%22journald%7Cfile%5C%22,%20environment%3D~%5C%22p%5C%5C%5C%5C%2Bq%5C%22,%20host%3D~%5C%22a%20%26%20b%23%25%5C%22,%20service%3D~%5C%22a%5C%5C%5C%5C%7Cb%60%2F%E9%9B%AA%5C%5C%5C%5C%5C%5C%5C%5Cc%5C%22,%20level%3D~%5C%22error%7Ccritical%7Calert%7Cemerg%5C%22%7D%22,%22queryType%22:%22range%22,%22refId%22:%22A%22%7D%5D,%22datasource%22:%22logyard-loki%22%7D%7D&schemaVersion=1"
+  }
+]

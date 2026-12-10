@@ -8,7 +8,7 @@ The capture runs Grafana's actual `lokiSpecialRegexEscape` and `escapeRegex`
 functions in Node. Grafana's pinned `@grafana/scenes` **7.3.8** Regex formatter
 uses `escapeRegex`, wrapping multiple choices in `(a|b)`; the Loki default
 formatter joins escaped choices with `|`. The shipped dashboard's options
-activate escaping (`includeAll=true`, `multi=false`). Default All expands the
+activate escaping (`includeAll=true`). Default All expands the
 choices; custom All `.*` bypasses formatting. Sources and downloaded-source
 SHA-256 hashes are stored in the fixture.
 
@@ -58,3 +58,28 @@ python3 -m json.tool output.json > "$repo/tests/fixtures/loki-interpolation.json
 On a version update, inspect the datasource callback, TemplateSrv custom-All
 bypass, and Scenes Regex formatter again. Capturing current behavior does not
 establish correctness for every Grafana version or every LogQL expression.
+
+## Error panel Explore destinations
+
+`error-explore.json` captures the native panel menu action from Grafana **12.4.0**,
+the shared Grafana image pinned in ops-control. The capture runs Grafana's panel
+URL builder, Explore query serialization, Loki formatter and URL encoder against
+panel 9. Small doubles supply the scene, datasource lookup, variable selections,
+custom All and clock inputs. The offline test decodes each URL and compares the
+query with the checked-in panel. The integrator checks the actual menu once in
+the provisioned Grafana with synthetic selections.
+
+To regenerate with Node 24+, set `repo` to this checkout and run in a temporary
+directory:
+
+```sh
+base=https://raw.githubusercontent.com/grafana/grafana/v12.4.0
+for path in public/app/core/utils/explore.ts \
+            public/app/features/dashboard-scene/utils/urlBuilders.ts \
+            public/app/plugins/datasource/loki/datasource.ts \
+            packages/grafana-data/src/utils/url.ts
+do
+  curl -fsSLO "$base/$path" || exit 1
+done
+node "$repo/tests/fixtures/capture-error-explore.cjs" > "$repo/tests/fixtures/error-explore.json"
+```
