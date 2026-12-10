@@ -148,7 +148,7 @@ All four specialized panels must be visible when the dashboard opens.
 Keep them at the top level, including when grouping them under an expanded row.
 ID 3 must be a `stat` panel with `instant` targets, ID 7 a `timeseries` panel with `range`
 targets, ID 9 a `logs` panel with `range` targets, and ID 11 a `bargauge` with
-`instant` targets. The checker verifies that panel 11 groups error counts by service
+`instant` targets, exactly one of them visible. The checker verifies that panel 11 groups error counts by service
 over 15 minutes, takes the top eight and sorts them in descending order. These
 roles follow the panel IDs through title changes.
 All query panels, including saved children of collapsed rows, follow the time

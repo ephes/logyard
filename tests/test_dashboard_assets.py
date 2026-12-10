@@ -53,6 +53,14 @@ class DashboardAssetTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "expected descending top 8 services"):
                     validate_dashboard(self.dashboard)
 
+    def test_error_service_ranking_requires_one_visible_target(self):
+        panel = next(panel for panel in self.dashboard["panels"] if panel["id"] == 11)
+        panel["targets"].append(dict(copy.deepcopy(panel["targets"][0]), refId="B"))
+        with self.assertRaisesRegex(ValueError, "exactly one visible target"):
+            validate_dashboard(self.dashboard)
+        panel["targets"][1]["hide"] = True
+        validate_dashboard(self.dashboard)
+
     def test_dashboard_auto_refresh_can_be_explicitly_disabled(self):
         self.dashboard["refresh"] = ""
         validate_dashboard(self.dashboard)

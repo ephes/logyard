@@ -648,8 +648,11 @@ def validate_dashboard(dashboard):
                     require(mode == expected_mode,
                             f"panel {panel_id}: {diagnostic_text(panel_type)} target queryType must be {expected_mode}")
                     check_target_scope(panel, target, names, references=references)
-                require(any(not target.get("hide", False) for target in targets),
-                        f"panel {panel_id}: needs at least one visible target")
+                visible_targets = sum(not target.get("hide", False) for target in targets)
+                require(visible_targets, f"panel {panel_id}: needs at least one visible target")
+                # Each target ranks its own top 8; two would break the bound and order.
+                require(panel["id"] != 11 or visible_targets == 1,
+                        f"panel {panel_id}: error ranking needs exactly one visible target")
             if "panels" in panel:
                 check_panels(panel["panels"], visible=False)
 
