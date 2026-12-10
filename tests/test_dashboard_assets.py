@@ -564,7 +564,7 @@ class DashboardAssetTests(unittest.TestCase):
 
     def test_defined_formatted_variables_and_allowed_builtins(self):
         self.dashboard["panels"][1]["targets"][0]["expr"] = (
-            '{source_type="journald", host=~"${host}", '
+            '{source_type=~"journald|file", host=~"${host}", '
             'service=~"[[service]]", level=~"${level}"}[$__interval]'
         )
         validate_dashboard(self.dashboard)
@@ -663,7 +663,7 @@ class DashboardAssetTests(unittest.TestCase):
         for variable in self.dashboard["templating"]["list"]:
             name = variable["name"]
             selector, = check_dashboard.stream_selectors(variable["query"])
-            missing_scope = selector.replace('source_type="journald"', 'source_type="other"')
+            missing_scope = selector.replace('source_type=~"journald|file"', 'source_type="other"')
             for content, label, error in (
                 (selector, name, None),
                 (missing_scope, name, "expected source_type filter"),
@@ -746,7 +746,7 @@ class DashboardAssetTests(unittest.TestCase):
 
     def test_acyclic_formatted_dependencies_and_globals_are_allowed(self):
         variables = self.dashboard["templating"]["list"]
-        variables[0]["query"] = 'label_values({source_type="journald", time="$__from"}, host)'
+        variables[0]["query"] = 'label_values({source_type=~"journald|file", time="$__from"}, host)'
         variables[1]["query"] = variables[1]["query"].replace('"$host"', '"${host}"')
         variables[2]["query"] = variables[2]["query"].replace('"$service"', '"[[service]]"')
         for variable in variables:
@@ -790,9 +790,9 @@ class DashboardAssetTests(unittest.TestCase):
 
 def synthetic_dashboard():
     scopes = dict(
-        host='source_type="journald"',
-        service='source_type="journald", host=~"$host"',
-        level='source_type="journald", host=~"$host", service=~"$service"',
+        host='source_type=~"journald|file"',
+        service='source_type=~"journald|file", host=~"$host"',
+        level='source_type=~"journald|file", host=~"$host", service=~"$service"',
     )
     variables = []
     for name, scope in scopes.items():

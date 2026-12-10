@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Show file log sources (`source_type="file"`, for example `traefik-access` and the
+  launchd agents on studio) in every dashboard panel and dropdown: all selectors now use
+  the fixed matcher `source_type=~"journald|file"`, so hosts with only file sources appear
+  in the host dropdown. The checker requires exactly this matcher and still rejects
+  selectors without a source scope or with other sources. Top Services and the active
+  counts now include file sources.
 - Report the first undefined variable name in ASCII order within each dashboard field.
 - Reuse validated panel query references for undefined-variable and scope checks.
 - Reuse validated dropdown query references for dependency and selector scope checks.
