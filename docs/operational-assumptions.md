@@ -49,6 +49,18 @@ The index stays intentionally small:
 
 Everything else should stay in the log payload unless there is a strong reason to index it.
 
+The dashboard requires `host`, `service` and `level` values free of double quotes
+(`"`), because Grafana's Loki formatter leaves that character unescaped.
+The Vector configuration in `ops-deploy` (commit `f7aaa1d`) enforces this for
+newly ingested logs:
+
+- The deploy validates the host ID and each file source's service name as ASCII
+  letters and digits with interior or trailing dots, underscores or hyphens.
+- For journald, Vector removes a trailing UUID suffix from the service name.
+  If the result falls outside the 1–64 character allowlist, Vector uses `journald`.
+- Both source types emit one of eight levels (`emerg`, `alert`, `critical`,
+  `error`, `warning`, `notice`, `info`, `debug`), with `info` as the fallback.
+
 ## Retention
 
 The MVP retention window is `14d`.
@@ -66,7 +78,7 @@ Loki data is intentionally disposable in MVP.
 What matters is reproducibility:
 
 - repo-managed assets
-- deploy logic in `ops-library`
+- deploy logic in the `ops-deploy` Logyard service
 - inventory and operator docs in `ops-control`
 
 If longer-term audit or compliance retention is needed later, that decision should add a new storage and backup design instead of silently treating local Loki data as authoritative backup state.

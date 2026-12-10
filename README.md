@@ -17,7 +17,7 @@ Production operator flow lives in `ops-control` runbooks. This repo owns the ser
 
 - Grafana landing dashboard content
 - Logyard-specific product documentation
-- the canonical repo for deployment-facing assets consumed by `ops-library`
+- the dashboard assets that the Logyard service in `ops-deploy` provisions
 
 The current production target is a single-server deployment on `macmini`.
 
@@ -170,13 +170,11 @@ substring or equality filters such as `|= "$host"`, a value with regex
 punctuation arrives escaped and silently fails to match.
 Default Loki interpolation escapes regex backslashes a second time for a
 double-quoted LogQL string, preserving backticks, backslashes and regex
-punctuation as literal data. **Known upstream limitation:** the pinned Grafana
-v13.0.0 formatter does not escape double quotes. Label values containing `"`
-can break the query; the checker does not promise safe execution for them.
-The offline [interpolation oracle](tests/fixtures/README.md) records this failure
-alongside successful literal selections using the real Loki v3.6.0 parser.
-Supporting quotes needs a separately agreed formatter policy; the provisioned
-asset and producer label policy are unchanged by this checker fix.
+punctuation as literal data. The Grafana v13.0.0 formatter used by the
+[interpolation oracle](tests/fixtures/README.md) leaves double quotes (`"`) unchanged,
+which can break a LogQL query. The managed Vector producers exclude double quotes
+from `host`, `service` and `level` before ingestion. Any additional producer must
+enforce the same [label constraints](docs/operational-assumptions.md#labels).
 Each brace selector outside
 string literals is split into whole `label op "value"` (or backtick) matchers,
 so text inside a quoted or backtick string never counts as a matcher, and

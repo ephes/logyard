@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Document how managed Vector producers exclude double quotes from the dashboard
+  filter labels `host`, `service` and `level`.
+
 - Show file log sources (`source_type="file"`, for example `traefik-access` and the
   launchd agents on studio) in every dashboard panel and dropdown: all selectors now use
   the fixed matcher `source_type=~"journald|file"`, so hosts with only file sources appear

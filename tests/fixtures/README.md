@@ -31,12 +31,10 @@ The raw-string/`:regex` backtick and multi cases fail parsing. The checker must
 reject every raw scoped-filter template, even when a particular label happens
 to parse successfully. Static backtick strings remain allowed.
 
-**Open acceptance gap:** Grafana's default formatter leaves `"` unchanged;
-the double-quoted `quote` and `selector` cases fail Loki parsing. This is an
-upstream behavior, not a successful round trip. The fixture deliberately records
-`parse_ok=false`, and a regression keeps that limitation visible. Slice 70's
-full quote-value acceptance needs an owner decision on a different supported
-formatter policy; it is not claimed complete by the raw-string restriction.
+Grafana's default formatter leaves `"` unchanged, so the double-quoted
+`quote` and `selector` cases record `parse_ok=false`. These synthetic cases
+exercise values outside the [producer label constraints](../../docs/operational-assumptions.md#labels)
+and preserve the evidence for that restriction.
 
 ## Regeneration (optional, network required)
 
