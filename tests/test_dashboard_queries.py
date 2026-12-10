@@ -400,8 +400,8 @@ class DashboardInterpolationOracleTests(unittest.TestCase):
         self.assertFalse(backtick["parse_ok"], "Grafana :regex cannot escape raw delimiters")
 
     def test_upstream_default_quote_failure_is_recorded(self):
-        # This explicitly preserves the known gap instead of faking a passing
-        # interpolation round trip. See the producer label constraints in fixtures/README.md.
+        # These synthetic values fall outside the producer constraints in
+        # docs/operational-assumptions.md#labels and expose the formatter limitation.
         for name in ("quote", "selector"):
             case = next(c for c in self.cases if c["name"] == name and not c["raw"])
             with self.subTest(case=name):

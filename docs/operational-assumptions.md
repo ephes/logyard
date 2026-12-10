@@ -57,9 +57,14 @@ newly ingested logs:
 - The deploy validates the host ID and each file source's service name as ASCII
   letters and digits with interior or trailing dots, underscores or hyphens.
 - For journald, Vector removes a trailing UUID suffix from the service name.
-  If the result falls outside the 1–64 character allowlist, Vector uses `journald`.
+  Vector accepts 1–64 ASCII letters, digits or characters from `@._:+()/\-`.
+  Any other result becomes `journald`.
 - Both source types emit one of eight levels (`emerg`, `alert`, `critical`,
   `error`, `warning`, `notice`, `info`, `debug`), with `info` as the fallback.
+
+Previously ingested values can still appear in the dropdowns until they age out
+of the 14-day retention window. If a quoted value appears, narrow the dashboard
+time range to logs ingested after the producer update.
 
 ## Retention
 
