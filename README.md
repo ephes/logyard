@@ -221,7 +221,7 @@ single and multiple selections use literal regex escaping; custom All `.*`
 intentionally selects every value within the other filters. Additional query
 variables remain supported as dropdowns with datasource, reference and dependency
 checks. Their selector matchers follow the same formatter/quoting checks for
-`host`, `service` and `level`. Their values cannot be interpolated into any panel
+`environment`, `host`, `service` and `level`. Their values cannot be interpolated into any panel
 target expression or any variable query containing a selector: only the four
 policy-scoped filters and the supported built-in globals are allowed there.
 This conservative allowlist rejects additional variables even with default

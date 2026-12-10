@@ -42,6 +42,14 @@ class DashboardAssetTests(unittest.TestCase):
     def test_committed_dashboard(self):
         validate_dashboard(self.dashboard)
 
+    def test_starter_queries_are_literal_examples_for_explore(self):
+        overview = next(p for p in self.dashboard["panels"] if p["id"] == 1)
+        examples = overview["options"]["content"].split("```logql\n")[1:]
+        self.assertTrue(examples)
+        for example in examples:
+            query = example.split("```", 1)[0]
+            self.assertFalse(check_dashboard.variable_references(query), query)
+
     def test_filters_open_on_all_and_offer_refreshed_choices_only(self):
         filters = self.dashboard["templating"]["list"][:4]
         self.assertEqual([v["name"] for v in filters], ["environment", "host", "service", "level"])
