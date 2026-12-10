@@ -14,9 +14,15 @@ These assumptions are intentionally small and explicit so the deployment path st
 - Every query panel and the `host`, `service` and `level` dropdowns select journald and file
   sources with the fixed matcher `source_type=~"journald|file"`. Hosts that only ship file
   logs (for example `studio`) therefore appear in the host dropdown, and file sources such as
-  `traefik-access` count towards Top Services and the active counts.
+  `traefik-access` count towards Top Services, Top Hosts and the active counts.
 - Every query panel is scoped to the selected `host` and `service`.
-- `level` filters Recent Logs, Log Lines, Active Services, Active Hosts and Top Services.
+- `level` filters Recent Logs, Log Lines, Active Services, Active Hosts, Top Services and
+  Top Hosts.
+- Top Services and Top Hosts are instant queries that rank log lines in the 15 minutes up to
+  the end of the selected time range, even when the selected range is shorter. The fixed
+  15-minute lookback limits the lines Loki counts on each 10s auto-refresh; `topk(8, ...)`
+  limits only the returned series to 8 entries each, after Loki has aggregated every
+  matching group.
 - Errors and Errors and Critical Logs retain the fixed `error|critical|alert|emerg` levels regardless of `level`.
 - Log Volume by Level compares all levels within the selected host/service scope.
 

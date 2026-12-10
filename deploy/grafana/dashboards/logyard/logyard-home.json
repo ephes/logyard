@@ -42,7 +42,7 @@
       },
       "id": 1,
       "options": {
-        "content": "## Logyard Overview\n\nLogyard is the homelab log search and live-tail surface backed by Loki.\n\n**Use this dashboard for the first look. Use Grafana Explore for deep filtering and ad-hoc search.**\n\nDashboard filters:\n- panels and dropdowns cover journald and file sources (`source_type=~\"journald|file\"`)\n- `host` narrows the current producer host, including hosts with only file sources such as studio\n- `service` narrows systemd/syslog services and file sources (for example `traefik-access`) within the selected host\n- `host` and `service` scope every query panel, including active counts and Top Services\n- `level` scopes Recent Logs, Log Lines, active counts and Top Services\n- error panels keep their fixed error levels; Log Volume by Level compares all levels in the selected host/service scope\n\nExplore quick start:\n- **Builder mode**: choose labels like `host = macmini` from the dropdowns\n- **Code mode**: paste full LogQL queries like `{host=\"macmini\"}`\n- Do **not** paste `{host=\"macmini\"}` into the **Label browser** or **Line contains** fields\n- `|= \"text\"` searches inside the log message text, while `{host=\"macmini\"}` matches Loki labels\n\nStarter LogQL queries:\n\n```logql\n{source_type=~\"journald|file\", host=~\"$host\", service=~\"$service\", level=~\"$level\"}\n```\n\n```logql\n{host=\"macmini\"}\n```\n\n```logql\n{host=\"macmini\", service=\"graphyard-web\"}\n```\n\n```logql\n{source_type=~\"journald|file\", host=~\"$host\", service=~\"$service\"} |= \"error\"\n```\n\n```logql\n{source_type=~\"journald|file\", host=~\"$host\", service=~\"$service\", level=~\"error|critical|alert|emerg\"}\n```\n\nScope decisions:\n- retention: **14 days**\n- source scope: **journald and file sources** (`source_type=~\"journald|file\"`); file sources such as `traefik-access` raise counts in Top Services\n- indexed labels: **host, service, source_type, environment, level**",
+        "content": "## Logyard Overview\n\nLogyard is the homelab log search and live-tail surface backed by Loki.\n\n**Use this dashboard for the first look. Use Grafana Explore for deep filtering and ad-hoc search.**\n\nDashboard filters:\n- panels and dropdowns cover journald and file sources (`source_type=~\"journald|file\"`)\n- `host` narrows the current producer host, including hosts with only file sources such as studio\n- `service` narrows systemd/syslog services and file sources (for example `traefik-access`) within the selected host\n- `host` and `service` scope every query panel, including active counts, Top Services and Top Hosts\n- `level` scopes Recent Logs, Log Lines, active counts, Top Services and Top Hosts\n- Top Services and Top Hosts count log lines in the 15 minutes up to the end of the time range and show at most 8 entries\n- error panels keep their fixed error levels; Log Volume by Level compares all levels in the selected host/service scope\n\nExplore quick start:\n- **Builder mode**: choose labels like `host = macmini` from the dropdowns\n- **Code mode**: paste full LogQL queries like `{host=\"macmini\"}`\n- Do **not** paste `{host=\"macmini\"}` into the **Label browser** or **Line contains** fields\n- `|= \"text\"` searches inside the log message text, while `{host=\"macmini\"}` matches Loki labels\n\nStarter LogQL queries:\n\n```logql\n{source_type=~\"journald|file\", host=~\"$host\", service=~\"$service\", level=~\"$level\"}\n```\n\n```logql\n{host=\"macmini\"}\n```\n\n```logql\n{host=\"macmini\", service=\"graphyard-web\"}\n```\n\n```logql\n{source_type=~\"journald|file\", host=~\"$host\", service=~\"$service\"} |= \"error\"\n```\n\n```logql\n{source_type=~\"journald|file\", host=~\"$host\", service=~\"$service\", level=~\"error|critical|alert|emerg\"}\n```\n\nScope decisions:\n- retention: **14 days**\n- source scope: **journald and file sources** (`source_type=~\"journald|file\"`); file sources such as `traefik-access` raise counts in Top Services\n- indexed labels: **host, service, source_type, environment, level**",
         "mode": "markdown"
       },
       "pluginVersion": "12.4.0",
@@ -391,6 +391,72 @@
         "type": "loki",
         "uid": "logyard-loki"
       },
+      "description": "Log lines per host in the 15 minutes up to the end of the selected time range (unit: log lines). Shows at most the 8 busiest hosts within the host, service and level filters.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 14
+      },
+      "id": 10,
+      "options": {
+        "displayMode": "basic",
+        "minVizHeight": 10,
+        "minVizWidth": 0,
+        "namePlacement": "left",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showUnfilled": false,
+        "sizing": "auto",
+        "valueMode": "color"
+      },
+      "pluginVersion": "12.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "logyard-loki"
+          },
+          "editorMode": "code",
+          "expr": "topk(8, sum by (host) (count_over_time({source_type=~\"journald|file\", host=~\"$host\", service=~\"$service\", level=~\"$level\"}[15m])))",
+          "legendFormat": "{{host}}",
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "title": "Top Hosts (15m)",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "logyard-loki"
+      },
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -444,9 +510,9 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 14
+        "w": 24,
+        "x": 0,
+        "y": 22
       },
       "id": 7,
       "options": {
@@ -509,7 +575,7 @@
         "h": 12,
         "w": 24,
         "x": 0,
-        "y": 22
+        "y": 30
       },
       "id": 8,
       "options": {
@@ -569,7 +635,7 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 34
+        "y": 42
       },
       "id": 9,
       "options": {

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add a bounded Top Hosts (15m) dashboard panel (ID 10) next to Top Services: it
+  ranks at most 8 hosts by log lines in the 15 minutes up to the end of the selected
+  time range and follows the existing host, service and level filters. Log Volume by
+  Level moves below at full width. Offline tests pin the panel ID, grid and query.
+
 - Document how managed Vector producers exclude double quotes from the dashboard
   filter labels `host`, `service` and `level`.
 

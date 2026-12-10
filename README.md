@@ -53,14 +53,19 @@ It is not intended to replace Explore. It gives operators:
 - a stable bookmarkable entrypoint for Logyard
 - lightweight `host` / `service` / `level` filters for the first triage pass
 - live recent-log and error-log panels
-- quick volume/status panels for hosts and services
+- quick volume/status panels for hosts and services, including bounded
+  Top Services and Top Hosts rankings
 - starter LogQL queries
 - the documented scope and retention policy in the UI
 
 All query panels follow the selected `host` and `service`. The `level` filter
-also applies to Recent Logs, Log Lines, Active Services, Active Hosts and Top
-Services. The error panels always show their fixed error levels, and Log Volume
-by Level compares all levels within the selected host/service scope.
+also applies to Recent Logs, Log Lines, Active Services, Active Hosts, Top
+Services and Top Hosts. Top Services (panel 6) and Top Hosts (panel 10) sit
+side by side and rank log lines (unit: lines) per service or host in the 15
+minutes up to the end of the selected time range, showing at most 8 entries;
+Top Hosts helps attribute a volume spike to a producer host. The error panels
+always show their fixed error levels, and Log Volume by Level compares all
+levels within the selected host/service scope.
 
 Run the offline asset check and regressions from the repository root with
 Python 3.11+ (standard library only):

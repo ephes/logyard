@@ -102,6 +102,7 @@ class DashboardQueryTests(unittest.TestCase):
             "Active Services (15m)": "service",
             "Active Hosts (15m)": "host",
             "Top Services (15m)": "service",
+            "Top Hosts (15m)": "host",
         }
         for host, service, level, expected_lines in (
             ("host-a", "service-a", "info", 2),
@@ -152,6 +153,110 @@ class DashboardQueryTests(unittest.TestCase):
                     ]
                     self.assertEqual([stream["source_type"] for stream in selected],
                                      ["journald", "file"])
+
+
+TOP_HOSTS_ID = 10
+TOP_HOSTS_EXPR = (
+    'topk(8, sum by (host) (count_over_time({source_type=~"journald|file", '
+    'host=~"$host", service=~"$service", level=~"$level"}[15m])))'
+)
+# The ranking shape shared by Top Services and Top Hosts: a bounded instant
+# ranking of line counts per label value over a fixed window.
+RANKING = re.compile(
+    r"topk\((?P<limit>\d+), sum by \((?P<group>\w+)\) "
+    r"\(count_over_time\(\{(?P<selector>[^{}]+)\}\[(?P<window>\w+)\]\)\)\)"
+)
+
+
+def rank(query, streams, variables):
+    """Evaluate a RANKING query over weighted synthetic streams.
+
+    Only this dashboard's simple label matchers and the topk/sum/count shape are
+    modelled; ties keep the stream order. Returns (label value, lines) pairs.
+    """
+    ranking = RANKING.fullmatch(query)
+    totals = Counter()
+    for stream in streams:
+        if all((re.fullmatch(variables.get(value[1:], value) if value.startswith("$") else value,
+                             stream[label]) is not None
+                if operator == "=~" else stream[label] == value)
+               for label, operator, value in selector_matchers(ranking["selector"], "test")):
+            totals[stream[ranking["group"]]] += stream["lines"]
+    return totals.most_common(int(ranking["limit"]))
+
+
+class TopHostsPanelTests(unittest.TestCase):
+    """Offline contract of the bounded Top Hosts ranking (panel 10)."""
+
+    def setUp(self):
+        self.dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))
+        self.panels = {panel["id"]: panel for panel in self.dashboard["panels"]}
+        self.panel = self.panels[TOP_HOSTS_ID]
+
+    def test_panel_id_type_and_grid(self):
+        self.assertEqual(self.panel["title"], "Top Hosts (15m)")
+        self.assertEqual(self.panel["type"], "bargauge")
+        self.assertEqual(self.panel["datasource"], dict(type="loki", uid="logyard-loki"))
+        # Next to Top Services; Log Volume by Level moves below at full width.
+        self.assertEqual(self.panel["gridPos"], dict(x=12, y=14, w=12, h=8))
+        self.assertEqual(self.panels[6]["gridPos"], dict(x=0, y=14, w=12, h=8))
+        self.assertEqual(self.panels[7]["gridPos"], dict(x=0, y=22, w=24, h=8))
+        self.assertNotIn("timeFrom", self.panel)
+        self.assertNotIn("timeShift", self.panel)
+
+    def test_query_contract(self):
+        [target] = self.panel["targets"]
+        self.assertEqual(target["expr"], TOP_HOSTS_EXPR)
+        self.assertEqual(target["queryType"], "instant")
+        self.assertEqual(target["legendFormat"], "{{host}}")
+        self.assertEqual(target["datasource"], dict(type="loki", uid="logyard-loki"))
+        self.assertFalse(target.get("hide", False))
+        ranking = RANKING.fullmatch(target["expr"])
+        # Bounded rows and window keep the extra query cheap at the 10s refresh.
+        self.assertEqual((ranking["limit"], ranking["group"], ranking["window"]), ("8", "host", "15m"))
+        # Derived from Top Services: same filters, bound and window, grouped by host.
+        [services] = self.panels[6]["targets"]
+        self.assertEqual(target["expr"].replace("by (host)", "by (service)", 1), services["expr"])
+
+    def test_window_and_unit_are_named(self):
+        self.assertIn("(15m)", self.panel["title"])
+        self.assertEqual(self.panel["fieldConfig"]["defaults"]["unit"], "short")
+        description = self.panel["description"]
+        for text in ("15 minutes", "log lines", "8 busiest hosts"):
+            self.assertIn(text, description)
+        notes = self.panels[1]["options"]["content"]
+        self.assertIn("Top Hosts count log lines in the 15 minutes", notes)
+        self.assertIn("show at most 8 entries", notes)
+
+    def test_synthetic_hosts_rank_by_lines_and_follow_the_service(self):
+        streams = [
+            dict(host="host-a", service="service-a", level="info", source_type="journald", lines=5),
+            dict(host="host-a", service="service-b", level="info", source_type="file", lines=1),
+            dict(host="host-b", service="service-a", level="error", source_type="journald", lines=2),
+            dict(host="host-b", service="service-b", level="info", source_type="file", lines=7),
+            # Never selected: outside the journald/file source scope.
+            dict(host="host-c", service="service-a", level="info", source_type="other", lines=50),
+        ]
+        expr = self.panel["targets"][0]["expr"]
+        everything = dict(host=".*", service=".*", level=".*")
+        self.assertEqual(rank(expr, streams, everything), [("host-b", 9), ("host-a", 6)])
+        # Selecting a service restricts the same ranking and can reorder it.
+        self.assertEqual(rank(expr, streams, dict(everything, service="service-a")),
+                         [("host-a", 5), ("host-b", 2)])
+        self.assertEqual(rank(expr, streams, dict(everything, service="service-b")),
+                         [("host-b", 7), ("host-a", 1)])
+        self.assertEqual(rank(expr, streams, dict(everything, level="error")), [("host-b", 2)])
+        self.assertEqual(rank(expr, streams, dict(everything, host="host-a")), [("host-a", 6)])
+
+    def test_ranking_shows_at_most_eight_hosts(self):
+        streams = [
+            dict(host=f"host-{index:02}", service="service-a", level="info",
+                 source_type="journald", lines=index)
+            for index in range(1, 13)
+        ]
+        ranked = rank(self.panel["targets"][0]["expr"], streams,
+                      dict(host=".*", service=".*", level=".*"))
+        self.assertEqual([host for host, _ in ranked], [f"host-{index:02}" for index in range(12, 4, -1)])
 
 
 class DashboardVariableQueryTests(unittest.TestCase):
