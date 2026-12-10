@@ -92,7 +92,7 @@ class DashboardQueryTests(unittest.TestCase):
         # One line per stream, all within the same 15-minute window.
         # journald and file streams are selected; another source never is.
         streams = [
-            dict(host=host, service=service, level=level, source_type=source_type)
+            dict(environment="prod", host=host, service=service, level=level, source_type=source_type)
             for host in ("host-a", "host-b")
             for service in ("service-a", "service-b")
             for level in ("info", "error")
@@ -109,7 +109,7 @@ class DashboardQueryTests(unittest.TestCase):
             ("host-b", "service-b", ".*", 4),
             (".*", ".*", ".*", 16),
         ):
-            variables = dict(host=host, service=service, level=level)
+            variables = dict(environment=".*", host=host, service=service, level=level)
             for panel, query in self.queries:
                 title = panel["title"]
                 if title not in summaries:
@@ -134,30 +134,35 @@ class DashboardQueryTests(unittest.TestCase):
                     expected_groups = 2 if host == ".*" else 1
                     self.assertEqual(len({stream[group] for stream in selected}), expected_groups)
 
-
-    def test_every_query_selects_journald_and_file_streams_only(self):
+    def test_environment_scopes_every_panel_on_shared_services(self):
         streams = [
-            dict(host="host-a", service="sshd", level="error", source_type="journald"),
-            dict(host="studio", service="traefik-access", level="error", source_type="file"),
-            dict(host="host-a", service="sshd", level="error", source_type="other"),
+            dict(environment=env, host="host-a", service="shared", level=level, source_type=source)
+            for env in ("prod.eu", "prodXeu")
+            for level in ("info", "error")
+            for source in ("journald", "file", "other")
         ]
         for panel, query in self.queries:
-            for selector in stream_selectors(query):
-                with self.subTest(panel=panel["title"], selector=selector):
-                    selected = [
-                        stream for stream in streams
-                        if all((re.fullmatch(".*" if value.startswith("$") else value,
-                                             stream[label]) is not None
-                                if operator == "=~" else stream[label] == value)
-                               for label, operator, value in selector_matchers(selector, "test"))
-                    ]
-                    self.assertEqual([stream["source_type"] for stream in selected],
-                                     ["journald", "file"])
+            levels = {"error"} if panel["id"] in (3, 9, 11) else (
+                {"error", "info"} if panel["id"] == 7 else {"info"})
+            for data in (streams, streams[:6]):
+                for env in (None, "prod.eu", "prodXeu"):
+                    with self.subTest(panel=panel["title"], env=env, streams=len(data)):
+                        values = dict(environment=re.escape(env) if env else ".*",
+                                      host=".*", service="shared", level="info")
+                        expected = [s for s in data if (env is None or s["environment"] == env)
+                                    and s["level"] in levels and s["source_type"] in ("journald", "file")]
+                        for selector in stream_selectors(query):
+                            selected = data
+                            for label, op, value in selector_matchers(selector, "test"):
+                                self.assertEqual(op, "=~")
+                                regex = values[value[1:]] if value.startswith("$") else value
+                                selected = [s for s in selected if re.fullmatch(regex, s[label])]
+                            self.assertEqual(selected, expected)
 
 
 TOP_HOSTS_ID = 10
 TOP_HOSTS_EXPR = (
-    'topk(8, sum by (host) (count_over_time({source_type=~"journald|file", '
+    'topk(8, sum by (host) (count_over_time({source_type=~"journald|file", environment=~"$environment", '
     'host=~"$host", service=~"$service", level=~"$level"}[15m])))'
 )
 # The ranking shape shared by Top Services and Top Hosts: a bounded instant
@@ -232,15 +237,15 @@ class TopHostsPanelTests(unittest.TestCase):
 
     def test_synthetic_hosts_rank_by_lines_and_follow_the_service(self):
         streams = [
-            dict(host="host-a", service="service-a", level="info", source_type="journald", lines=5),
-            dict(host="host-a", service="service-b", level="info", source_type="file", lines=1),
-            dict(host="host-b", service="service-a", level="error", source_type="journald", lines=2),
-            dict(host="host-b", service="service-b", level="info", source_type="file", lines=7),
+            dict(environment="prod", host="host-a", service="service-a", level="info", source_type="journald", lines=5),
+            dict(environment="prod", host="host-a", service="service-b", level="info", source_type="file", lines=1),
+            dict(environment="prod", host="host-b", service="service-a", level="error", source_type="journald", lines=2),
+            dict(environment="prod", host="host-b", service="service-b", level="info", source_type="file", lines=7),
             # Never selected: outside the journald/file source scope.
-            dict(host="host-c", service="service-a", level="info", source_type="other", lines=50),
+            dict(environment="prod", host="host-c", service="service-a", level="info", source_type="other", lines=50),
         ]
         expr = self.panel["targets"][0]["expr"]
-        everything = dict(host=".*", service=".*", level=".*")
+        everything = dict(environment=".*", host=".*", service=".*", level=".*")
         self.assertEqual(rank(expr, streams, everything), [("host-b", 9), ("host-a", 6)])
         # Selecting a service restricts the same ranking and can reorder it.
         self.assertEqual(rank(expr, streams, dict(everything, service="service-a")),
@@ -252,12 +257,12 @@ class TopHostsPanelTests(unittest.TestCase):
 
     def test_ranking_shows_at_most_eight_hosts(self):
         streams = [
-            dict(host=f"host-{index:02}", service="service-a", level="info",
+            dict(environment="prod", host=f"host-{index:02}", service="service-a", level="info",
                  source_type="journald", lines=index)
             for index in range(1, 13)
         ]
         ranked = rank(self.panel["targets"][0]["expr"], streams,
-                      dict(host=".*", service=".*", level=".*"))
+                      dict(environment=".*", host=".*", service=".*", level=".*"))
         self.assertEqual([host for host, _ in ranked], [f"host-{index:02}" for index in range(12, 4, -1)])
 
 
@@ -290,18 +295,18 @@ class TopErrorServicesTests(unittest.TestCase):
 
     def test_ranking_filters_then_sums_errors_per_service(self):
         streams = [
-            dict(host="a", service=f"svc-{i}", level="error", source_type="journald", lines=i)
+            dict(environment="prod", host="a", service=f"svc-{i}", level="error", source_type="journald", lines=i)
             for i in range(1, 10)
         ]
         streams.extend([
-            dict(host="a", service="svc-1", level="critical", source_type="file", lines=4),
-            dict(host="b", service="svc-1", level="alert", source_type="journald", lines=2),
-            dict(host="b", service="svc-1", level="emerg", source_type="file", lines=4),
-            dict(host="a", service="chatty", level="info", source_type="file", lines=500),
-            dict(host="b", service="other", level="error", source_type="other", lines=300),
+            dict(environment="prod", host="a", service="svc-1", level="critical", source_type="file", lines=4),
+            dict(environment="prod", host="b", service="svc-1", level="alert", source_type="journald", lines=2),
+            dict(environment="prod", host="b", service="svc-1", level="emerg", source_type="file", lines=4),
+            dict(environment="prod", host="a", service="chatty", level="info", source_type="file", lines=500),
+            dict(environment="prod", host="b", service="other", level="error", source_type="other", lines=300),
         ])
         query = self.target["expr"]
-        filters = dict(host=".*", service=".*", level="info")
+        filters = dict(environment=".*", host=".*", service=".*", level="info")
         self.assertEqual(rank(query, streams, filters), [("svc-1", 11)] + [
             (f"svc-{i}", i) for i in range(9, 2, -1)
         ])
@@ -324,7 +329,7 @@ class DashboardVariableQueryTests(unittest.TestCase):
                     dashboard["templating"]["list"][index]["refresh"] = value
                     with self.assertRaisesRegex(ValueError, f"^{name}: refresh must be 2"):
                         validate_dashboard(dashboard)
-        del self.dashboard["templating"]["list"][1]["refresh"]
+        del self.dashboard["templating"]["list"][2]["refresh"]
         with self.assertRaisesRegex(ValueError, "^service: refresh must be 2"):
             validate_dashboard(self.dashboard)
 
@@ -338,12 +343,12 @@ class DashboardVariableQueryTests(unittest.TestCase):
                     dashboard["templating"]["list"][index]["definition"] = definition
                     with self.assertRaisesRegex(ValueError, f"^{name}: definition must match query$"):
                         validate_dashboard(dashboard)
-        del self.dashboard["templating"]["list"][1]["definition"]
+        del self.dashboard["templating"]["list"][2]["definition"]
         with self.assertRaisesRegex(ValueError, "^service: definition must match query$"):
             validate_dashboard(self.dashboard)
 
     def test_scoped_custom_all_values_are_allowlisted(self):
-        for index in range(3):
+        for index in range(4):
             for value in ('"} or {source_type="other', ".+", "$host", " .*", 0, False, [], {}):
                 with self.subTest(index=index, value=value):
                     dashboard = copy.deepcopy(self.dashboard)
@@ -359,7 +364,7 @@ class DashboardVariableQueryTests(unittest.TestCase):
             validate_dashboard(dashboard)
 
     def test_scoped_boolean_options_must_enable_literal_escaping(self):
-        for index in range(3):
+        for index in range(4):
             for key in ("includeAll", "multi"):
                 for value in (None, 0, 1, "false", [], {}):
                     with self.subTest(index=index, key=key, value=value):
@@ -422,9 +427,9 @@ class DashboardVariableQueryTests(unittest.TestCase):
 
     def test_dropdowns_reject_repeated_required_scope_labels(self):
         for index, name, label, duplicate in (
-            (0, "host", "source_type", 'source_type!="journald"'),
-            (1, "service", "host", 'host!~"$host"'),
-            (2, "level", "service", 'service!~"$service"'),
+            (0, "environment", "source_type", 'source_type!="journald"'),
+            (2, "service", "host", 'host!~"$host"'),
+            (3, "level", "service", 'service!~"$service"'),
         ):
             with self.subTest(variable=name, label=label):
                 dashboard = copy.deepcopy(self.dashboard)
@@ -441,7 +446,7 @@ class DashboardVariableQueryTests(unittest.TestCase):
             name = original["name"]
             for query in (
                 f"label_values({name})",
-                original["query"].replace(f", {name})", ", environment)"),
+                original["query"].replace(f", {name})", ", unrelated)"),
                 original["query"] + ' or label_values({source_type="other"}, service)',
                 'query_result({source_type=~"journald|file"})',
                 'label_values("{source_type=\\"journald\\"}", ' + name + ')',
@@ -453,14 +458,14 @@ class DashboardVariableQueryTests(unittest.TestCase):
                         validate_dashboard(dashboard)
 
     def test_dropdown_parent_matchers_cannot_be_spoofed_or_use_raw(self):
-        original = self.dashboard["templating"]["list"][1]["query"]
+        original = self.dashboard["templating"]["list"][2]["query"]
         for replacement in ('host=~".*"', 'host="$host"', 'other=~"$host"',
                             'extra=`host=~"$host"`', 'host=~"${host:raw}"',
                             'host=~"[[host:text]]"', 'host=~"prefix-$host"'):
             with self.subTest(replacement=replacement):
                 dashboard = copy.deepcopy(self.dashboard)
                 query = original.replace('host=~"$host"', replacement)
-                dashboard["templating"]["list"][1].update(query=query, definition=query)
+                dashboard["templating"]["list"][2].update(query=query, definition=query)
                 with self.assertRaisesRegex(ValueError, "variable service:.*query scope"):
                     validate_dashboard(dashboard)
 
@@ -470,7 +475,7 @@ class DashboardVariableQueryTests(unittest.TestCase):
                 dashboard = copy.deepcopy(self.dashboard)
                 for variable in dashboard["templating"]["list"]:
                     query = variable["query"].replace('"', quote)
-                    for name in ("host", "service"):
+                    for name in ("environment", "host", "service"):
                         query = query.replace(f"${name}", template.format(name=name))
                     query = " \n" + query.replace("label_values(", "label_values( \n ") + " \n"
                     variable.update(query=query, definition=query)
@@ -478,24 +483,27 @@ class DashboardVariableQueryTests(unittest.TestCase):
 
     def test_dropdown_choices_on_synthetic_streams_follow_parents(self):
         streams = [
-            dict(host="host-a", service="shared", level="info", source_type="journald"),
-            dict(host="host-a", service="a-only", level="error", source_type="journald"),
-            dict(host="host-a", service="traefik-access", level="info", source_type="file"),
-            dict(host="host-b", service="b-only", level="debug", source_type="journald"),
+            dict(environment="prod.eu", host="host-a", service="shared", level="info", source_type="journald"),
+            dict(environment="prod.eu", host="host-a", service="a-only", level="error", source_type="journald"),
+            dict(environment="prod.eu", host="host-a", service="traefik-access", level="info", source_type="file"),
+            dict(environment="prod.eu", host="host-b", service="b-only", level="debug", source_type="journald"),
             # A host with file sources only, such as studio's launchd agents.
-            dict(host="files-only", service="agent", level="warning", source_type="file"),
-            dict(host="files-only", service="agent", level="trace", source_type="other"),
-            dict(host="host-c", service="other-source", level="trace", source_type="other"),
+            dict(environment="prod.eu", host="files-only", service="agent", level="warning", source_type="file"),
+            dict(environment="prod.eu", host="files-only", service="agent", level="trace", source_type="other"),
+            dict(environment="prod.eu", host="host-c", service="other-source", level="trace", source_type="other"),
+            dict(environment="test", host="host-a", service="shared", level="debug", source_type="file"),
         ]
         hosts = {"host-a", "host-b", "files-only"}
         validate_dashboard(self.dashboard)
         for selected_values, expected in (
-            (dict(host="host-a", service="a-only"),
-             dict(host=hosts, service={"shared", "a-only", "traefik-access"}, level={"error"})),
-            (dict(host="host-a", service="traefik-access"),
-             dict(host=hosts, service={"shared", "a-only", "traefik-access"}, level={"info"})),
-            (dict(host="files-only", service="agent"),
-             dict(host=hosts, service={"agent"}, level={"warning"})),
+            (dict(environment="test", host="host-a", service="shared"),
+             dict(environment={"prod.eu", "test"}, host={"host-a"}, service={"shared"}, level={"debug"})),
+            (dict(environment="prod.eu", host="host-a", service="a-only"),
+             dict(environment={"prod.eu", "test"}, host=hosts, service={"shared", "a-only", "traefik-access"}, level={"error"})),
+            (dict(environment="prod.eu", host="host-a", service="traefik-access"),
+             dict(environment={"prod.eu", "test"}, host=hosts, service={"shared", "a-only", "traefik-access"}, level={"info"})),
+            (dict(environment="prod.eu", host="files-only", service="agent"),
+             dict(environment={"prod.eu", "test"}, host=hosts, service={"agent"}, level={"warning"})),
         ):
             self.assert_dropdown_choices(streams, selected_values, expected)
 
@@ -632,7 +640,7 @@ class DashboardExtraVariableTests(unittest.TestCase):
                     variable = dict(name=name, type="query", query=query, definition=query,
                                     datasource=dict(type="loki", uid="logyard-loki"), includeAll=True, refresh=2)
                     if name == "service":
-                        dashboard["templating"]["list"][1] = variable
+                        dashboard["templating"]["list"][2] = variable
                     else:
                         dashboard["templating"]["list"].append(variable)
                     with self.assertRaisesRegex(ValueError, "unsupported additional variable extra"):
@@ -651,7 +659,7 @@ class DashboardExtraVariableTests(unittest.TestCase):
 class DashboardTargetScopeTests(unittest.TestCase):
     def test_valid_matchers_do_not_build_scope_diagnostics(self):
         dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))
-        extra_matchers = 'environment=~"prod|staging", environment!="staging", ' * 64
+        extra_matchers = 'region=~"prod|staging", region!="staging", ' * 64
         for _, target in query_targets(dashboard["panels"]):
             target["expr"] = target["expr"].replace("{", "{" + extra_matchers, 1)
         for variable in dashboard["templating"]["list"]:
@@ -694,7 +702,7 @@ class DashboardTargetScopeTests(unittest.TestCase):
         source = json.loads(DASHBOARD.read_text(encoding="utf-8"))
         for index, panel in enumerate(source["panels"]):
             for target_index, target in enumerate(panel.get("targets", [])):
-                for name in ("host", "service", "level"):
+                for name in ("environment", "host", "service", "level"):
                     if f"${name}" not in target["expr"]:
                         continue
                     for template in ("${{{name}:{formatter}}}", "[[{name}:{formatter}]]"):
@@ -709,7 +717,7 @@ class DashboardTargetScopeTests(unittest.TestCase):
                                     validate_dashboard(dashboard)
 
     def test_raw_string_scoped_variables_are_rejected_everywhere(self):
-        for name in ("host", "service", "level"):
+        for name in ("environment", "host", "service", "level"):
             for reference in (f"${{{name}:regex}}", f"[[{name}:regex]]"):
                 for extra in (False, True):
                     with self.subTest(name=name, reference=reference, extra=extra):
@@ -724,7 +732,7 @@ class DashboardTargetScopeTests(unittest.TestCase):
                             target["expr"] = target["expr"].replace(f'"${name}"', f'`{reference}`')
                         with self.assertRaisesRegex(ValueError, "unsupported .* selector formatter"):
                             validate_dashboard(dashboard)
-        for index, name in ((1, "host"), (2, "service")):
+        for index, name in ((1, "environment"), (2, "host"), (3, "service")):
             dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))
             variable = dashboard["templating"]["list"][index]
             query = variable["query"].replace(f'"${name}"', f'`${{{name}:regex}}`')
@@ -742,7 +750,7 @@ class DashboardTargetScopeTests(unittest.TestCase):
                     value = 'synthetic."quoted"[value](a|b)+\\tail'
                     variable["current"] = dict(text=value, value=value)
                 for _, target in query_targets(dashboard["panels"]):
-                    for name in ("host", "service", "level"):
+                    for name in ("environment", "host", "service", "level"):
                         target["expr"] = target["expr"].replace(
                             f'"${name}"', quote + template.format(name=name) + quote,
                         )
@@ -833,7 +841,7 @@ class DashboardTargetScopeTests(unittest.TestCase):
 
     def test_repeated_nonrequired_matchers_remain_valid(self):
         dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))
-        matchers = 'environment=~"prod|staging", environment!="staging", '
+        matchers = 'region=~"prod|staging", region!="staging", '
         target = dashboard["panels"][1]["targets"][0]
         target["expr"] = target["expr"].replace("{", "{" + matchers, 1)
         variable = dashboard["templating"]["list"][0]
@@ -898,7 +906,7 @@ class DashboardTargetScopeTests(unittest.TestCase):
         dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))
         target = dashboard["panels"][1]["targets"][0]
         target["expr"] = (
-            'sum(count_over_time({source_type=~`journald|file`, host=~"$host", '
+            'sum(count_over_time({source_type=~`journald|file`, environment=~"$environment", host=~"$host", '
             'service=~"$service", level=~"$level"} '
             '| line_format "{{.message}}" | label_format x=`{{.host}}` [5m]))'
         )
@@ -977,7 +985,7 @@ class DashboardScopedInterpolationTests(unittest.TestCase):
                     if panel["title"] == "Recent Logs")["targets"][0]
 
     def test_pipeline_and_comment_interpolation_needs_default_double_quotes(self):
-        for name in ("host", "service", "level"):
+        for name in ("environment", "host", "service", "level"):
             for suffix in self.UNSAFE_SUFFIXES:
                 expr_suffix = suffix.format(**self.references(name))
                 with self.subTest(name=name, suffix=expr_suffix):
@@ -989,7 +997,7 @@ class DashboardScopedInterpolationTests(unittest.TestCase):
                         validate_dashboard(dashboard)
 
     def test_metric_wrappers_cannot_interpolate_scoped_filters(self):
-        for name in ("host", "service", "level"):
+        for name in ("environment", "host", "service", "level"):
             for template in ("sum by (${name}) (count_over_time({selector}[5m]))",
                              "sum(count_over_time({selector}[${name}]))"):
                 with self.subTest(name=name, template=template):
@@ -1020,7 +1028,7 @@ class DashboardScopedInterpolationTests(unittest.TestCase):
     def test_grafana_field_path_and_brace_format_references_are_seen(self):
         # Grafana also interpolates ${name.fieldPath[:format]} and formats
         # containing "{"; an unknown format falls back to unescaped output.
-        for name in ("host", "service", "level"):
+        for name in ("environment", "host", "service", "level"):
             for suffix in (' |~ `${{{name}.0}}`', ' | x=${{{name}.0:raw}}',
                            ' # ${{{name}.text}}', ' |= "${{{name}.0}}"',
                            ' |= "${{{name}:a{{b}}"'):
@@ -1057,7 +1065,7 @@ class DashboardScopedInterpolationTests(unittest.TestCase):
                 query = variable["query"] + f" {reference}"
                 variable.update(query=query, definition=query)
                 with self.assertRaisesRegex(
-                    ValueError, "variable host: invalid query: unsupported variable reference syntax"
+                    ValueError, "variable environment: invalid query: unsupported variable reference syntax"
                 ):
                     validate_dashboard(dashboard)
 

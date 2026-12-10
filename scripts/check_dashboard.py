@@ -26,6 +26,7 @@ MAX_SAFE_INTEGER = 2**53 - 1  # JavaScript Number.MAX_SAFE_INTEGER
 MAX_VARIABLES = 256
 MAX_VARIABLE_NAME_LENGTH = 64
 MAX_DIAGNOSTIC_BYTES = 1024
+SCOPED_FILTERS = ("environment", "host", "service", "level")
 LOKI = {"type": "loki", "uid": "logyard-loki"}
 GRAFANA = {"type": "grafana", "uid": "-- Grafana --"}
 QUERY_MODES = {"stat": "instant", "bargauge": "instant",
@@ -238,7 +239,7 @@ def selector_matchers(selector, context):
         content = literal[1:-1]
         for reference in VARIABLE.finditer(content):
             name = next(group for group in reference.groups() if group is not None)
-            if name in ("host", "service", "level") and not re.fullmatch(
+            if name in SCOPED_FILTERS and not re.fullmatch(
                 selector_reference(name, literal[0]), reference.group()
             ):
                 raise ValueError(context + f": unsupported {name} selector formatter")
@@ -299,7 +300,7 @@ def check_scoped_interpolation(query, context):
     starts = [left for left, _ in spans]
     for reference in VARIABLE.finditer(query):
         name = next(group for group in reference.groups() if group is not None)
-        if name not in ("host", "service", "level"):
+        if name not in SCOPED_FILTERS:
             continue
         start, end = reference.span()
         # Spans are disjoint and sorted: only the last one starting at or
@@ -325,19 +326,19 @@ def require_scope_matchers(matchers, required, context):
 
 
 def check_executable_variables(references, context, variable_names):
-    """Only the three policy-scoped filters may inject custom query values.
+    """Only the policy-scoped filters may inject custom query values.
 
     References must include comments and pipeline strings, where Grafana also
     interpolates. Additional dropdowns need their own agreed escaping/All
     contract before their values can be used in executable queries.
     """
-    additional = variable_names - {"host", "service", "level"}
+    additional = variable_names.difference(SCOPED_FILTERS)
     for name in sorted(references & additional):
         raise ValueError(context + f": unsupported additional variable {diagnostic_text(name)}")
 
 
 def check_variable_query_scope(variable, variable_names, *, references=None):
-    """Check selector interpolation plus the three filters' dropdown scope."""
+    """Check selector interpolation plus the filters' dropdown scope."""
     name = variable["name"]
     context = f"variable {diagnostic_text(name)}: invalid query scope"
     query = variable["query"]
@@ -350,7 +351,7 @@ def check_variable_query_scope(variable, variable_names, *, references=None):
         # Only a single selector can reach the required dropdown scope check.
         for selector in selectors:
             matchers = selector_matchers(selector, context)
-    if name not in ("host", "service", "level"):
+    if name not in SCOPED_FILTERS:
         if selectors:
             check_scoped_interpolation(query, context)
         return
@@ -368,10 +369,8 @@ def check_variable_query_scope(variable, variable_names, *, references=None):
     if not re.fullmatch(rf'\s*,\s*{name}\s*\)\s*', suffix):
         raise ValueError(context + f": expected returned label {diagnostic_text(name)}")
     required = {"source_type": ("=~", r"journald\|file")}
-    if name in ("service", "level"):
-        required["host"] = ("=~", selector_reference("host"))
-    if name == "level":
-        required["service"] = ("=~", selector_reference("service"))
+    for parent in SCOPED_FILTERS[:SCOPED_FILTERS.index(name)]:
+        required[parent] = ("=~", selector_reference(parent))
     require_scope_matchers(matchers, required, context)
     check_scoped_interpolation(query, context)
 
@@ -387,7 +386,7 @@ def check_target_scope(panel, target, variable_names, *, references):
     if not selectors:
         raise ValueError(context + ": missing selector")
     required = {"source_type": ("=~", r"journald\|file")}
-    for label in ("host", "service", "level"):
+    for label in SCOPED_FILTERS:
         required[label] = ("=~", selector_reference(label))
     error_only = panel_id in ERROR_PANEL_IDS
     all_levels = panel_id == ALL_LEVELS_PANEL_ID
@@ -524,7 +523,7 @@ def validate_dashboard(dashboard):
         require(isinstance(variable.get("query"), str) and variable["query"].strip(),
                 f"{display_name}: missing query")
         require(variable.get("datasource") == LOKI, f"{display_name}: expected Loki datasource {LOKI}")
-        if name in ("host", "service", "level"):
+        if name in SCOPED_FILTERS:
             refresh = variable.get("refresh")
             require(type(refresh) is int and refresh == 2,
                     f"{display_name}: refresh must be 2 (On Time Range Change)")
@@ -538,7 +537,7 @@ def validate_dashboard(dashboard):
             all_value = variable.get("allValue")
             require(all_value is None or (isinstance(all_value, str) and all_value in ("", ".*")),
                     f"{display_name}: allValue must be empty or exactly .*")
-    require({"host", "service", "level"} <= names, "host, service and level variables are required")
+    require(names.issuperset(SCOPED_FILTERS), "environment, host, service and level variables are required")
 
     query_fields = {(id(variable), "query") for variable in variables}
 

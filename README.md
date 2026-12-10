@@ -51,14 +51,17 @@ docs/
 It is not intended to replace Explore. It gives operators:
 
 - a stable bookmarkable entrypoint for Logyard
-- lightweight `host` / `service` / `level` filters for the first triage pass
+- lightweight `environment` / `host` / `service` / `level` filters for the first triage pass
 - live recent-log and error-log panels
 - quick volume/status panels for hosts and services, including bounded
   Top Services, Top Hosts and Top Error Services rankings
 - starter LogQL queries
 - the documented scope and retention policy in the UI
 
-All query panels follow the selected `host` and `service`. The `level` filter
+Environment opens on All, which includes every environment. Select one to narrow
+the host, service and level choices and every query panel. When a parent changes,
+Grafana refreshes its dependent choices. A selection that is still available
+stays selected. An unavailable choice falls back to All. The `level` filter
 also applies to Recent Logs, Log Lines, Active Services, Active Hosts, Top
 Services and Top Hosts. Top Services (panel 6) and Top Hosts (panel 10) sit
 side by side and rank log lines (unit: lines) per service or host in the 15
@@ -67,7 +70,7 @@ Top Hosts helps attribute a volume spike to a producer host. The error panels
 always show their fixed error levels. Top Error Services ranks up to eight services
 by their contribution to Errors (15m), highest count first. With no matching
 errors the ranking is empty. Log Volume by Level compares all
-levels within the selected host/service scope.
+levels within the selected environment/host/service scope.
 
 Run the offline asset check and regressions from the repository root with
 Python 3.11+ (standard library only):
@@ -134,12 +137,12 @@ bar-gauge panels require `instant`; logs and time-series panels require `range`.
 Hidden helper targets follow the same mode contract as visible targets.
 The checker and query regressions inspect every target, including hidden helpers
 and targets saved inside rows, regardless of target order. Every selector must
-contain `source_type=~"journald|file"`, `host=~"$host"` and `service=~"$service"`.
+contain `source_type=~"journald|file"`, `environment=~"$environment"`, `host=~"$host"` and `service=~"$service"`.
 The source matcher must be exactly this regex (double-quoted or backtick):
 equality on one source, another alternation order, a broader regex such as
 `.+`, a negative matcher or a missing `source_type` matcher is rejected.
 Each required scope label must appear exactly once per selector in panel targets
-and the three filter dropdown queries, even if a repeated matcher is identical.
+and the four filter dropdown queries, even if a repeated matcher is identical.
 Other labels can combine multiple matchers subject to the existing selector rules.
 Ordinary panels also require `level=~"$level"`. The error panels (IDs 3, 9 and 11)
 require `level=~"error|critical|alert|emerg"`. Log Volume by Level (ID 7) must omit
@@ -155,7 +158,7 @@ All query panels, including saved children of collapsed rows, follow the time
 range selected in the dashboard time picker.
 For both `timeFrom` and `timeShift`, omit the field or set it to `null` or an
 empty string.
-Selector values for `host`, `service` and `level` allow `$name`, `${name}` and
+Selector values for `environment`, `host`, `service` and `level` allow `$name`, `${name}` and
 `[[name]]` only inside double-quoted strings. All explicit formatters, including
 `:regex`, `:raw` and `:text`, are rejected, including in additional matchers
 alongside the required filters. Backtick strings remain supported for static
@@ -164,7 +167,7 @@ does not escape a literal backtick in producer label data.
 The same rule covers the whole target expression and every variable query that
 contains a selector, not only the selectors: Grafana interpolates producer label
 values into pipeline stages, metric wrappers and comments too. References to
-`host`, `service` and `level` outside a double-quoted string (for example
+`environment`, `host`, `service` and `level` outside a double-quoted string (for example
 `` |~ `$service` ``, `| x=$host`, `sum by ($service)`, a range `[$host]` or a
 `# $level` comment), and any explicit formatter there such as `|= "${host:raw}"`,
 fail with `unsupported <name> interpolation`. Default references inside
@@ -182,7 +185,7 @@ double-quoted LogQL string, preserving backticks, backslashes and regex
 punctuation as literal data. The Grafana v13.0.0 formatter used by the
 [interpolation oracle](tests/fixtures/README.md) leaves double quotes (`"`) unchanged,
 which can break a LogQL query. The managed Vector producers exclude double quotes
-from `host`, `service` and `level` before ingestion. Any additional producer must
+from `environment`, `host`, `service` and `level` before ingestion. Any additional producer must
 enforce the same [label constraints](docs/operational-assumptions.md#labels).
 Each brace selector outside
 string literals is split into whole `label op "value"` (or backtick) matchers,
@@ -194,16 +197,16 @@ spans of query text, including newlines and hashes inside quoted strings.
 The checker builds selector and scope error messages only when a check fails.
 This is a focused contract for this asset's selectors, not a general LogQL
 parser or execution check.
-The three filter dropdown queries must each be a single
+The four filter dropdown queries must each be a single
 `label_values({selector}, label)` call returning their own label. All require
-`source_type=~"journald|file"`; `service` additionally requires `host=~"$host"`,
-and `level` requires both `host=~"$host"` and `service=~"$service"`.
+`source_type=~"journald|file"`. In the order environment, host, service, level,
+each query also requires a regex matcher for every preceding filter.
 The same safe interpolation forms and whole-matcher checks apply here, so
 unscoped `label_values(service)`, wrong returned labels and parent filters
 hidden inside strings are rejected before provisioning. The checker parses each
 selector once and reuses the matchers to verify the required dropdown scope.
 This keeps service choices within the selected host and level choices within the selected
-host/service. The `host`, `service` and `level` dropdowns must set `refresh` to
+host/service. The four dropdowns must set `refresh` to
 the integer `2` (Grafana's On Time Range Change) so their choices follow the
 selected time window. Keep their saved `definition` text identical to `query`,
 including whitespace, so the Grafana editor opens with the validated query.
@@ -219,15 +222,15 @@ intentionally selects every value within the other filters. Additional query
 variables remain supported as dropdowns with datasource, reference and dependency
 checks. Their selector matchers follow the same formatter/quoting checks for
 `host`, `service` and `level`. Their values cannot be interpolated into any panel
-target expression or any variable query containing a selector: only the three
+target expression or any variable query containing a selector: only the four
 policy-scoped filters and the supported built-in globals are allowed there.
 This conservative allowlist rejects additional variables even with default
 formatting or an apparently safe All value, until a separate interpolation
 contract is supported for them. It also covers references in comments and
 pipelines, where Grafana still interpolates values. Additional dropdowns can
-use the supported host/service/level filters in their selectors; selector-free
+use the supported environment/host/service/level filters in their selectors; selector-free
 variable dependencies and references in display metadata remain supported.
-The required dropdown parent scope is specific to the three filters.
+The required dropdown parent scope is specific to the four filters.
 All panels, including saved children in nested collapsed rows, must have
 positive-size integer `gridPos` rectangles with nonnegative coordinates within
 Grafana's 24-column grid. The bottom edge (`y + h`) must also stay within the
@@ -247,7 +250,7 @@ overlap checks. Within each sibling layout, the checker visits columns from
 left to right and compares neighboring vertical intervals in top-edge order.
 Each panel contributes one interval per occupied column. The checker formats
 the IDs of the first colliding pair in their original sibling order.
-Dashboards may contain at most 256 variables in total, including the three
+Dashboards may contain at most 256 variables in total, including the four
 required dropdowns. The checker enforces this budget before inspecting any
 query text or building the variable dependency graph.
 If present, `annotations.list` must contain annotation objects. The built-in
@@ -290,7 +293,7 @@ reference checks also reuse those names when there are no line comments, and
 scan the comment-free text when there are comments. When one field contains
 multiple undefined references, the checker reports the first undefined name
 in ASCII lexicographic order.
-The checker validates the `label_values(selector, label)` wrapper of the host,
+The checker validates the `label_values(selector, label)` wrapper of the environment, host,
 service and level variables in the raw query. A comment inside or after it fails
 because Grafana would fall back to a label-names query. References inside
 double-quoted or backtick strings always count, even after a literal `#`.

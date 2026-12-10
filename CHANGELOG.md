@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Filter the landing dashboard by environment. All environments are selected on
+  opening. Choosing one scopes the host, service and level lists, counts, rankings
+  and log panels, including the fixed error views.
+
 - Add Top Error Services (15m) to rank up to eight services by their contribution
   to the Errors count for the selected hosts and services. The asset checker now
   requires panel 11 to be a visible bar gauge with an instant, error-only ranking

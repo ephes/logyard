@@ -11,11 +11,12 @@ These assumptions are intentionally small and explicit so the deployment path st
 ## Dashboard Filters
 
 - The provisioned dashboard opens on the last 30 minutes (`now-30m` to `now`).
-- Every query panel and the `host`, `service` and `level` dropdowns select journald and file
+- Every query panel and the `environment`, `host`, `service` and `level` dropdowns select journald and file
   sources with the fixed matcher `source_type=~"journald|file"`. Hosts that only ship file
   logs (for example `studio`) therefore appear in the host dropdown, and file sources such as
   `traefik-access` count towards Top Services, Top Hosts and the active counts.
-- Every query panel is scoped to the selected `host` and `service`.
+- Every query panel is scoped to the selected `environment`, `host` and `service`. Environment defaults to All.
+  Selecting an environment refreshes the available hosts, services and levels.
 - `level` filters Recent Logs, Log Lines, Active Services, Active Hosts, Top Services and
   Top Hosts.
 - Top Services and Top Hosts are instant queries that rank log lines in the 15 minutes up to
@@ -28,7 +29,7 @@ These assumptions are intentionally small and explicit so the deployment path st
   The 15 minutes end at the selected range end. When no errors match the selected
   hosts and services, the ranking is empty.
 - Errors, Top Error Services and Errors and Critical Logs retain the fixed `error|critical|alert|emerg` levels regardless of `level`.
-- Log Volume by Level compares all levels within the selected host/service scope.
+- Log Volume by Level compares all levels within the selected environment/host/service scope.
 
 When changing the default window, update the provisioned dashboard JSON, the
 offline checker, the synthetic dashboard fixture and this documentation together.
@@ -59,11 +60,12 @@ The index stays intentionally small:
 
 Everything else should stay in the log payload unless there is a strong reason to index it.
 
-The dashboard requires `host`, `service` and `level` values free of double quotes
+The dashboard requires `environment`, `host`, `service` and `level` values free of double quotes
 (`"`), because Grafana's Loki formatter leaves that character unescaped.
 The Vector configuration in `ops-deploy` (commit `f7aaa1d`) enforces this for
 newly ingested logs:
 
+- The deploy restricts the configured environment to ASCII letters, digits, dots, underscores and hyphens.
 - The deploy validates the host ID and each file source's service name as ASCII
   letters and digits with interior or trailing dots, underscores or hyphens.
 - For journald, Vector removes a trailing UUID suffix from the service name.

@@ -42,6 +42,17 @@ class DashboardAssetTests(unittest.TestCase):
     def test_committed_dashboard(self):
         validate_dashboard(self.dashboard)
 
+    def test_filters_open_on_all_and_offer_refreshed_choices_only(self):
+        filters = self.dashboard["templating"]["list"][:4]
+        self.assertEqual([v["name"] for v in filters], ["environment", "host", "service", "level"])
+        for variable in filters:
+            with self.subTest(variable=variable["name"]):
+                self.assertTrue(variable["includeAll"])
+                self.assertEqual(variable["allValue"], ".*")
+                self.assertFalse(variable["allowCustomValue"])
+                self.assertEqual(variable["current"], {})
+                self.assertEqual(variable["options"], [])
+
     def test_error_service_ranking_requires_order_bound_group_and_window(self):
         panel = next(panel for panel in self.dashboard["panels"] if panel["id"] == 11)
         target = panel["targets"][0]
@@ -584,7 +595,7 @@ class DashboardAssetTests(unittest.TestCase):
 
     def test_defined_formatted_variables_and_allowed_builtins(self):
         self.dashboard["panels"][1]["targets"][0]["expr"] = (
-            '{source_type=~"journald|file", host=~"${host}", '
+            '{source_type=~"journald|file", environment=~"$environment", host=~"${host}", '
             'service=~"[[service]]", level=~"${level}"}[$__interval]'
         )
         validate_dashboard(self.dashboard)
@@ -679,7 +690,7 @@ class DashboardAssetTests(unittest.TestCase):
                     validate_dashboard(dashboard)
 
     def test_scoped_dropdowns_parse_each_selector_once(self):
-        names = {"host", "service", "level"}
+        names = {"environment", "host", "service", "level"}
         for variable in self.dashboard["templating"]["list"]:
             name = variable["name"]
             selector, = check_dashboard.stream_selectors(variable["query"])
@@ -745,7 +756,7 @@ class DashboardAssetTests(unittest.TestCase):
             validate_dashboard(self.dashboard)
 
     def test_variable_names_are_unique_and_required(self):
-        self.dashboard["templating"]["list"][1]["name"] = "host"
+        self.dashboard["templating"]["list"][2]["name"] = "host"
         with self.assertRaises(ValueError):
             validate_dashboard(self.dashboard)
         self.dashboard["templating"]["list"] = []
@@ -766,9 +777,9 @@ class DashboardAssetTests(unittest.TestCase):
 
     def test_acyclic_formatted_dependencies_and_globals_are_allowed(self):
         variables = self.dashboard["templating"]["list"]
-        variables[0]["query"] = 'label_values({source_type=~"journald|file", time="$__from"}, host)'
-        variables[1]["query"] = variables[1]["query"].replace('"$host"', '"${host}"')
-        variables[2]["query"] = variables[2]["query"].replace('"$service"', '"[[service]]"')
+        variables[0]["query"] = 'label_values({source_type=~"journald|file", time="$__from"}, environment)'
+        variables[2]["query"] = variables[2]["query"].replace('"$host"', '"${host}"')
+        variables[3]["query"] = variables[3]["query"].replace('"$service"', '"[[service]]"')
         for variable in variables:
             variable["definition"] = variable["query"]
         # Declaration order does not determine the dependency order.
@@ -810,9 +821,10 @@ class DashboardAssetTests(unittest.TestCase):
 
 def synthetic_dashboard():
     scopes = dict(
-        host='source_type=~"journald|file"',
-        service='source_type=~"journald|file", host=~"$host"',
-        level='source_type=~"journald|file", host=~"$host", service=~"$service"',
+        environment='source_type=~"journald|file"',
+        host='source_type=~"journald|file", environment=~"$environment"',
+        service='source_type=~"journald|file", environment=~"$environment", host=~"$host"',
+        level='source_type=~"journald|file", environment=~"$environment", host=~"$host", service=~"$service"',
     )
     variables = []
     for name, scope in scopes.items():
@@ -895,7 +907,7 @@ class DashboardVariableGraphTests(unittest.TestCase):
                     validate_dashboard(dashboard)
 
     def test_long_acyclic_chain_is_valid_shallow_json_at_variable_limit(self):
-        dashboard = self.chain(self.LIMIT - 3)  # The required dropdowns count too.
+        dashboard = self.chain(self.LIMIT - 4)  # The required dropdowns count too.
         content = json.dumps(dashboard).encode("utf-8")
         self.assertLess(len(content), 1024 * 1024)
         with tempfile.TemporaryDirectory() as directory:
@@ -913,17 +925,17 @@ class DashboardVariableGraphTests(unittest.TestCase):
         self.assertEqual(result.stderr, "")
 
     def test_variable_queries_reuse_the_full_reference_scan(self):
-        dashboard = self.chain(self.LIMIT - 3)
-        variables = dashboard["templating"]["list"][3:]
+        dashboard = self.chain(self.LIMIT - 4)
+        variables = dashboard["templating"]["list"][4:]
         for variable in variables:
             variable["query"] = "x" * 3000 + " " + variable["query"]
         last_query = variables[-1]["query"]
         for suffix, error in (
             ("", None),
             (" # $missing", None),
-            (" # ${v0251:regex}", "variable dependency cycle: v0251 -> v0252 -> v0251"),
+            (" # ${v0250:regex}", "variable dependency cycle: v0250 -> v0251 -> v0250"),
             (" # ignored\n $missing", "undefined variable missing"),
-            (" # ${", "variable v0252: invalid query: unsupported variable reference syntax"),
+            (" # ${", "variable v0251: invalid query: unsupported variable reference syntax"),
         ):
             with self.subTest(suffix=suffix):
                 variables[-1]["query"] = last_query + suffix
@@ -948,7 +960,7 @@ class DashboardVariableGraphTests(unittest.TestCase):
         for length, start, expected in (
             (9, "v0007", "v0007 -> v0008 -> v0007"),
             (13, "v0007", "v0007 -> v0008 -> v0009 -> v0010 -> ... -> v0007"),
-            (253, "v0251", "v0251 -> v0252 -> v0251"),
+            (252, "v0250", "v0250 -> v0251 -> v0250"),
         ):
             with self.subTest(length=length, start=start):
                 dashboard = self.chain(length)
