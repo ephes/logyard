@@ -367,7 +367,7 @@ def check_variable_query_scope(variable, variable_names, *, references=None):
     suffix = query[prefix.end() + len(selector):]
     if not re.fullmatch(rf'\s*,\s*{name}\s*\)\s*', suffix):
         raise ValueError(context + f": expected returned label {diagnostic_text(name)}")
-    required = {"source_type": ("=", r"journald")}
+    required = {"source_type": ("=~", r"journald\|file")}
     if name in ("service", "level"):
         required["host"] = ("=~", selector_reference("host"))
     if name == "level":
@@ -386,7 +386,7 @@ def check_target_scope(panel, target, variable_names, *, references):
     selectors = stream_selectors(query)
     if not selectors:
         raise ValueError(context + ": missing selector")
-    required = {"source_type": ("=", r"journald")}
+    required = {"source_type": ("=~", r"journald\|file")}
     for label in ("host", "service", "level"):
         required[label] = ("=~", selector_reference(label))
     error_only = panel_id in ERROR_PANEL_IDS

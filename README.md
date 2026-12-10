@@ -26,7 +26,8 @@ The current production target is a single-server deployment on `macmini`.
 These are the implementation defaults this repo expects the deploy logic to enforce:
 
 - retention: `14d`
-- source scope: journald first
+- source scope: journald and file sources; Vector ships both with the same
+  labels, and the dashboard selects `source_type=~"journald|file"`
 - labels: low-cardinality and stable
   - required labels: `host`, `service`, `source_type`, `environment`, `level`
 - operator UX: Grafana Explore first, plus a minimal provisioned Logyard landing dashboard
@@ -126,7 +127,10 @@ bar-gauge panels require `instant`; logs and time-series panels require `range`.
 Hidden helper targets follow the same mode contract as visible targets.
 The checker and query regressions inspect every target, including hidden helpers
 and targets saved inside rows, regardless of target order. Every selector must
-contain `source_type="journald"`, `host=~"$host"` and `service=~"$service"`.
+contain `source_type=~"journald|file"`, `host=~"$host"` and `service=~"$service"`.
+The source matcher must be exactly this regex (double-quoted or backtick):
+equality on one source, another alternation order, a broader regex such as
+`.+`, a negative matcher or a missing `source_type` matcher is rejected.
 Each required scope label must appear exactly once per selector in panel targets
 and the three filter dropdown queries, even if a repeated matcher is identical.
 Other labels can combine multiple matchers subject to the existing selector rules.
@@ -185,7 +189,7 @@ This is a focused contract for this asset's selectors, not a general LogQL
 parser or execution check.
 The three filter dropdown queries must each be a single
 `label_values({selector}, label)` call returning their own label. All require
-`source_type="journald"`; `service` additionally requires `host=~"$host"`,
+`source_type=~"journald|file"`; `service` additionally requires `host=~"$host"`,
 and `level` requires both `host=~"$host"` and `service=~"$service"`.
 The same safe interpolation forms and whole-matcher checks apply here, so
 unscoped `label_values(service)`, wrong returned labels and parent filters

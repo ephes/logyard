@@ -21,6 +21,12 @@ these literal/alternation regex results, checks them against the captured RE2
 results, and checks the dashboard reference policy separately. No replacement
 LogQL parser, Grafana provisioning or live Loki service is involved.
 
+The captured cases keep their original `source_type="journald"` selectors.
+The dashboard's static `source_type=~"journald|file"` matcher contains no
+variable, so it does not change what this oracle records; the fixture is not
+recaptured for it. The query regressions check the source matcher on
+synthetic journald, file and other streams instead.
+
 The raw-string/`:regex` backtick and multi cases fail parsing. The checker must
 reject every raw scoped-filter template, even when a particular label happens
 to parse successfully. Static backtick strings remain allowed.

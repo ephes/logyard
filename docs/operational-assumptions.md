@@ -11,6 +11,10 @@ These assumptions are intentionally small and explicit so the deployment path st
 ## Dashboard Filters
 
 - The provisioned dashboard opens on the last 30 minutes (`now-30m` to `now`).
+- Every query panel and the `host`, `service` and `level` dropdowns select journald and file
+  sources with the fixed matcher `source_type=~"journald|file"`. Hosts that only ship file
+  logs (for example `studio`) therefore appear in the host dropdown, and file sources such as
+  `traefik-access` count towards Top Services and the active counts.
 - Every query panel is scoped to the selected `host` and `service`.
 - `level` filters Recent Logs, Log Lines, Active Services, Active Hosts and Top Services.
 - Errors and Errors and Critical Logs retain the fixed `error|critical|alert|emerg` levels regardless of `level`.
@@ -27,8 +31,11 @@ and live verification remain part of the operator adoption workflow.
 ## Ingestion
 
 - Vector is the standard producer.
-- Journald is the default source.
-- File or container log collection is additive and opt-in.
+- Journald is the default source (`source_type="journald"`).
+- File log collection is additive and opt-in per host and file (`source_type="file"`), with the
+  same five labels; the dashboard shows both sources.
+- Container log collection and any other source stay out of the dashboard until its matcher
+  and checker rule are changed together.
 
 ## Labels
 

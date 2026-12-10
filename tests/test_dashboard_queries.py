@@ -77,7 +77,7 @@ class DashboardQueryTests(unittest.TestCase):
     def test_filter_policy(self):
         for panel, query in self.queries:
             with self.subTest(panel=panel["title"]):
-                self.assertIn('source_type="journald"', query)
+                self.assertIn('source_type=~"journald|file"', query)
                 self.assertIn('host=~"$host"', query)
                 self.assertIn('service=~"$service"', query)
                 if panel["id"] in (3, 9):
@@ -90,11 +90,13 @@ class DashboardQueryTests(unittest.TestCase):
 
     def test_summary_selectors_on_synthetic_streams(self):
         # One line per stream, all within the same 15-minute window.
+        # journald and file streams are selected; another source never is.
         streams = [
-            dict(host=host, service=service, level=level, source_type="journald")
+            dict(host=host, service=service, level=level, source_type=source_type)
             for host in ("host-a", "host-b")
             for service in ("service-a", "service-b")
             for level in ("info", "error")
+            for source_type in ("journald", "file", "other")
         ]
         summaries = {
             "Active Services (15m)": "service",
@@ -102,9 +104,9 @@ class DashboardQueryTests(unittest.TestCase):
             "Top Services (15m)": "service",
         }
         for host, service, level, expected_lines in (
-            ("host-a", "service-a", "info", 1),
-            ("host-b", "service-b", ".*", 2),
-            (".*", ".*", ".*", 8),
+            ("host-a", "service-a", "info", 2),
+            ("host-b", "service-b", ".*", 4),
+            (".*", ".*", ".*", 16),
         ):
             variables = dict(host=host, service=service, level=level)
             for panel, query in self.queries:
@@ -126,8 +128,30 @@ class DashboardQueryTests(unittest.TestCase):
                                 if operator == "=~" else stream[label] == value)
                         ]
                     self.assertEqual(len(selected), expected_lines)
+                    self.assertEqual(Counter(stream["source_type"] for stream in selected),
+                                     Counter(journald=expected_lines // 2, file=expected_lines // 2))
                     expected_groups = 2 if host == ".*" else 1
                     self.assertEqual(len({stream[group] for stream in selected}), expected_groups)
+
+
+    def test_every_query_selects_journald_and_file_streams_only(self):
+        streams = [
+            dict(host="host-a", service="sshd", level="error", source_type="journald"),
+            dict(host="studio", service="traefik-access", level="error", source_type="file"),
+            dict(host="host-a", service="sshd", level="error", source_type="other"),
+        ]
+        for panel, query in self.queries:
+            for selector in stream_selectors(query):
+                with self.subTest(panel=panel["title"], selector=selector):
+                    selected = [
+                        stream for stream in streams
+                        if all((re.fullmatch(".*" if value.startswith("$") else value,
+                                             stream[label]) is not None
+                                if operator == "=~" else stream[label] == value)
+                               for label, operator, value in selector_matchers(selector, "test"))
+                    ]
+                    self.assertEqual([stream["source_type"] for stream in selected],
+                                     ["journald", "file"])
 
 
 class DashboardVariableQueryTests(unittest.TestCase):
@@ -217,6 +241,29 @@ class DashboardVariableQueryTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, f"variable .*query scope: expected {label} filter"):
                         validate_dashboard(dashboard)
 
+    def test_source_scope_must_be_exactly_journald_or_file(self):
+        scope = 'source_type=~"journald|file"'
+        validate_dashboard(self.dashboard)
+        for replacement in ('source_type="journald"', 'source_type="file"',
+                            'source_type=~"journald"', 'source_type=~"file"',
+                            'source_type=~"file|journald"', 'source_type=~"journald|file|other"',
+                            'source_type=~".+"', 'source_type!~"other"', 'source_type="other"',
+                            'unrelated="synthetic"'):
+            for kind in ("panel", "dropdown"):
+                with self.subTest(replacement=replacement, kind=kind):
+                    dashboard = copy.deepcopy(self.dashboard)
+                    if kind == "panel":
+                        target = dashboard["panels"][1]["targets"][0]
+                        self.assertIn(scope, target["expr"])
+                        target["expr"] = target["expr"].replace(scope, replacement)
+                    else:
+                        variable = dashboard["templating"]["list"][0]
+                        self.assertIn(scope, variable["query"])
+                        query = variable["query"].replace(scope, replacement)
+                        variable.update(query=query, definition=query)
+                    with self.assertRaisesRegex(ValueError, "query scope: expected source_type filter"):
+                        validate_dashboard(dashboard)
+
     def test_dropdowns_reject_repeated_required_scope_labels(self):
         for index, name, label, duplicate in (
             (0, "host", "source_type", 'source_type!="journald"'),
@@ -240,7 +287,7 @@ class DashboardVariableQueryTests(unittest.TestCase):
                 f"label_values({name})",
                 original["query"].replace(f", {name})", ", environment)"),
                 original["query"] + ' or label_values({source_type="other"}, service)',
-                'query_result({source_type="journald"})',
+                'query_result({source_type=~"journald|file"})',
                 'label_values("{source_type=\\"journald\\"}", ' + name + ')',
             ):
                 with self.subTest(variable=name, query=query):
@@ -277,14 +324,28 @@ class DashboardVariableQueryTests(unittest.TestCase):
         streams = [
             dict(host="host-a", service="shared", level="info", source_type="journald"),
             dict(host="host-a", service="a-only", level="error", source_type="journald"),
+            dict(host="host-a", service="traefik-access", level="info", source_type="file"),
             dict(host="host-b", service="b-only", level="debug", source_type="journald"),
+            # A host with file sources only, such as studio's launchd agents.
+            dict(host="files-only", service="agent", level="warning", source_type="file"),
+            dict(host="files-only", service="agent", level="trace", source_type="other"),
             dict(host="host-c", service="other-source", level="trace", source_type="other"),
         ]
-        selected_values = dict(host="host-a", service="a-only")
-        expected = dict(host={"host-a", "host-b"}, service={"shared", "a-only"}, level={"error"})
+        hosts = {"host-a", "host-b", "files-only"}
         validate_dashboard(self.dashboard)
+        for selected_values, expected in (
+            (dict(host="host-a", service="a-only"),
+             dict(host=hosts, service={"shared", "a-only", "traefik-access"}, level={"error"})),
+            (dict(host="host-a", service="traefik-access"),
+             dict(host=hosts, service={"shared", "a-only", "traefik-access"}, level={"info"})),
+            (dict(host="files-only", service="agent"),
+             dict(host=hosts, service={"agent"}, level={"warning"})),
+        ):
+            self.assert_dropdown_choices(streams, selected_values, expected)
+
+    def assert_dropdown_choices(self, streams, selected_values, expected):
         for variable in self.dashboard["templating"]["list"]:
-            with self.subTest(variable=variable["name"]):
+            with self.subTest(variable=variable["name"], selected=selected_values):
                 matchers = selector_matchers(stream_selectors(variable["query"])[0], "test")
                 selected = streams
                 for label, operator, value in matchers:
@@ -353,7 +414,7 @@ class DashboardExtraVariableTests(unittest.TestCase):
         dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))
         dashboard["templating"]["list"].append(dict(
             name="extra", type="query",
-            query='label_values({source_type="journald", host=~"$host", '
+            query='label_values({source_type=~"journald|file", host=~"$host", '
                   'service=~"$service"}, environment)',
             datasource=dict(type="loki", uid="logyard-loki"), **options,
         ))
@@ -380,8 +441,8 @@ class DashboardExtraVariableTests(unittest.TestCase):
                         helper = copy.deepcopy(panel["targets"][0])
                         helper.update(refId="B", hide=hidden)
                         helper["expr"] = helper["expr"].replace(
-                            'source_type="journald"',
-                            f'source_type="journald", environment=~"{reference}"',
+                            'source_type=~"journald|file"',
+                            f'source_type=~"journald|file", environment=~"{reference}"',
                         )
                         panel["targets"].append(helper)
                         if nested:
@@ -408,9 +469,9 @@ class DashboardExtraVariableTests(unittest.TestCase):
                                                           allValue='.*"} or {host=~".*')
                     # Keep this fixture acyclic: extra depends only on host.
                     dashboard["templating"]["list"][-1]["query"] = (
-                        'label_values({source_type="journald", host=~"$host"}, environment)'
+                        'label_values({source_type=~"journald|file", host=~"$host"}, environment)'
                     )
-                    query = ('label_values({source_type="journald", host=~"$host", '
+                    query = ('label_values({source_type=~"journald|file", host=~"$host", '
                              f'environment=~"{reference}"}}, service)')
                     variable = dict(name=name, type="query", query=query, definition=query,
                                     datasource=dict(type="loki", uid="logyard-loki"), includeAll=True, refresh=2)
@@ -500,8 +561,8 @@ class DashboardTargetScopeTests(unittest.TestCase):
                         target = dashboard["panels"][1]["targets"][0]
                         if extra:
                             target["expr"] = target["expr"].replace(
-                                'source_type="journald"',
-                                f'source_type="journald", extra=~`{reference}`',
+                                'source_type=~"journald|file"',
+                                f'source_type=~"journald|file", extra=~`{reference}`',
                             )
                         else:
                             target["expr"] = target["expr"].replace(f'"${name}"', f'`{reference}`')
@@ -561,7 +622,7 @@ class DashboardTargetScopeTests(unittest.TestCase):
                         panel = dashboard["panels"][1]
                         extra = copy.deepcopy(panel["targets"][0])
                         extra.update(refId="B", hide=hidden,
-                                     expr='sum(count_over_time({source_type="journald"}[5m]))')
+                                     expr='sum(count_over_time({source_type=~"journald|file"}[5m]))')
                         panel["targets"].append(extra)
                         if reverse:
                             panel["targets"].reverse()
@@ -670,7 +731,7 @@ class DashboardTargetScopeTests(unittest.TestCase):
                 dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))
                 target = dashboard["panels"][1]["targets"][0]
                 target["expr"] = (
-                    'sum(count_over_time({source_type="journald", host=~`.+`, '
+                    'sum(count_over_time({source_type=~"journald|file", host=~`.+`, '
                     f'service=~"$service", level=~"$level", x!={literal}}}[5m]))'
                 )
                 with self.assertRaisesRegex(ValueError, "scope"):
@@ -680,7 +741,7 @@ class DashboardTargetScopeTests(unittest.TestCase):
         dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))
         target = dashboard["panels"][1]["targets"][0]
         target["expr"] = (
-            'sum(count_over_time({source_type=`journald`, host=~"$host", '
+            'sum(count_over_time({source_type=~`journald|file`, host=~"$host", '
             'service=~"$service", level=~"$level"} '
             '| line_format "{{.message}}" | label_format x=`{{.host}}` [5m]))'
         )
@@ -712,7 +773,7 @@ class DashboardTargetScopeTests(unittest.TestCase):
         dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))
         target = dashboard["panels"][1]["targets"][0]
         target["expr"] = (
-            'sum(count_over_time({source_type="journald", host=~"$host", '
+            'sum(count_over_time({source_type=~"journald|file", host=~"$host", '
             'service=~"$service", level=~"$level"}[5m])) # "\n'
             ' or sum(count_over_time({source_type=~".+"}[5m])) # "'
         )
@@ -726,7 +787,7 @@ class DashboardTargetScopeTests(unittest.TestCase):
         validate_dashboard(dashboard)
 
     def test_unparseable_selectors_are_rejected(self):
-        for selector in ('source_type="journald" host=~"$host"', 'host=~$host', ''):
+        for selector in ('source_type=~"journald|file" host=~"$host"', 'host=~$host', ''):
             with self.subTest(selector=selector):
                 dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))
                 target = dashboard["panels"][1]["targets"][0]
@@ -890,7 +951,7 @@ class DashboardScopedInterpolationTests(unittest.TestCase):
                 dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))
                 dashboard["templating"]["list"].append(dict(
                     name="extra", type="query",
-                    query='label_values({source_type="journald", '
+                    query='label_values({source_type=~"journald|file", '
                           f'service=~"$service"}}, {reference})',
                     datasource=dict(type="loki", uid="logyard-loki"),
                 ))
