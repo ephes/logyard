@@ -60,8 +60,8 @@ It is not intended to replace Explore. It gives operators:
 
 Environment opens on All, which includes every environment. Select one to narrow
 the host, service and level choices and every query panel. When a parent changes,
-Grafana refreshes its dependent choices. A selection that is still available
-stays selected. An unavailable choice falls back to All. The `level` filter
+Grafana refreshes its dependent choices. Grafana keeps the selected values that
+are still available. If none remain, the filter falls back to All. The `level` filter
 also applies to Recent Logs, Log Lines, Active Services, Active Hosts, Top
 Services and Top Hosts. Top Services (panel 6) and Top Hosts (panel 10) sit
 side by side and rank log lines (unit: lines) per service or host in the 15

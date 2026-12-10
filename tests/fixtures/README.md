@@ -74,12 +74,12 @@ directory:
 
 ```sh
 base=https://raw.githubusercontent.com/grafana/grafana/v12.4.0
-for path in public/app/core/utils/explore.ts \
+for source_file in public/app/core/utils/explore.ts \
             public/app/features/dashboard-scene/utils/urlBuilders.ts \
             public/app/plugins/datasource/loki/datasource.ts \
             packages/grafana-data/src/utils/url.ts
 do
-  curl -fsSLO "$base/$path" || exit 1
+  curl -fsSLO "$base/$source_file" || exit 1
 done
 node "$repo/tests/fixtures/capture-error-explore.cjs" > "$repo/tests/fixtures/error-explore.json"
 ```

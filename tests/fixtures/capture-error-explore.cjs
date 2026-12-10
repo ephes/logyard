@@ -53,13 +53,15 @@ async function capture() {
     ['p+q', 'a & b#%', 'a|b`/雪\\c'],
   ]) {
     const selection = { environment, host, service, level: 'info' };
-    loki.templateSrv = { replace: (expr, _, format) => expr.replace(/\$(\w+)/g, (_, name) => {
+    loki.templateSrv = { replace: (expr, scope, format) => expr.replace(/\$(\w+)/g, (_, name) => {
       const variable = dashboard.templating.list.find(v => v.name === name);
-      return selection[name] === null ? variable.allValue : format(selection[name], variable);
+      const selected = scope.__sceneObject.value.selection[name];
+      return selected === null ? variable.allValue : format(selected, variable);
     }) };
     const raw = host === null ? { from: new Date(1700000000000), to: new Date(1700000900000) }
                               : { from: 'now-6h', to: 'now-1h' };
     const href = await tryGetExploreUrlForPanel({
+      selection,
       getPlugin: () => ({ meta: {} }),
       runner: { state: { queries: panel.targets, datasource: panel.datasource } },
       timeRange: { state: { value: { raw } } },
