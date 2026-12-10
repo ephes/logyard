@@ -80,7 +80,7 @@ class DashboardQueryTests(unittest.TestCase):
                 self.assertIn('source_type=~"journald|file"', query)
                 self.assertIn('host=~"$host"', query)
                 self.assertIn('service=~"$service"', query)
-                if panel["id"] in (3, 9):
+                if panel["id"] in (3, 9, 11):
                     self.assertNotIn("$level", query)
                     self.assertIn('level=~"error|critical|alert|emerg"', query)
                 elif panel["id"] == 7:
@@ -257,6 +257,44 @@ class TopHostsPanelTests(unittest.TestCase):
         ranked = rank(self.panel["targets"][0]["expr"], streams,
                       dict(host=".*", service=".*", level=".*"))
         self.assertEqual([host for host, _ in ranked], [f"host-{index:02}" for index in range(12, 4, -1)])
+
+
+class TopErrorServicesTests(unittest.TestCase):
+    def setUp(self):
+        dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))
+        self.panels = {panel["id"]: panel for panel in dashboard["panels"]}
+        [self.target] = self.panels[11]["targets"]
+
+    def test_instant_ranking_counts_the_same_lines_as_errors(self):
+        [errors] = self.panels[3]["targets"]
+        ranking = RANKING.fullmatch(self.target["expr"])
+        self.assertIsNotNone(ranking)
+        self.assertEqual((ranking["group"], ranking["limit"], ranking["window"]),
+                         ("service", "8", "15m"))
+        self.assertEqual(errors["expr"], 'sum(count_over_time({' + ranking["selector"] + '}[15m]))')
+        self.assertEqual(self.target["legendFormat"], "{{service}}")
+        self.assertEqual(self.target["queryType"], "instant")
+
+    def test_ranking_filters_then_sums_errors_per_service(self):
+        streams = [
+            dict(host="a", service=f"svc-{i}", level="error", source_type="journald", lines=i)
+            for i in range(1, 10)
+        ]
+        streams.extend([
+            dict(host="a", service="svc-1", level="critical", source_type="file", lines=4),
+            dict(host="b", service="svc-1", level="alert", source_type="journald", lines=2),
+            dict(host="b", service="svc-1", level="emerg", source_type="file", lines=4),
+            dict(host="a", service="chatty", level="info", source_type="file", lines=500),
+            dict(host="b", service="other", level="error", source_type="other", lines=300),
+        ])
+        query = self.target["expr"]
+        filters = dict(host=".*", service=".*", level="info")
+        self.assertEqual(rank(query, streams, filters), [("svc-1", 11)] + [
+            (f"svc-{i}", i) for i in range(9, 2, -1)
+        ])
+        self.assertEqual(rank(query, streams, dict(filters, host="b")), [("svc-1", 6)])
+        self.assertEqual(rank(query, streams, dict(filters, service="svc-2")), [("svc-2", 2)])
+        self.assertEqual(rank(query, streams, dict(filters, service="chatty")), [])
 
 
 class DashboardVariableQueryTests(unittest.TestCase):
@@ -795,6 +833,7 @@ class DashboardTargetScopeTests(unittest.TestCase):
         for panel_id, fixed_level_error in (
             (3, "expected level filter"),
             (9, "expected level filter"),
+            (11, "expected level filter"),
             (7, "volume must compare all levels"),
         ):
             with self.subTest(panel_id=panel_id):

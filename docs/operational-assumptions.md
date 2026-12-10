@@ -23,7 +23,11 @@ These assumptions are intentionally small and explicit so the deployment path st
   15-minute lookback limits the lines Loki counts on each 10s auto-refresh; `topk(8, ...)`
   limits only the returned series to 8 entries each, after Loki has aggregated every
   matching group.
-- Errors and Errors and Critical Logs retain the fixed `error|critical|alert|emerg` levels regardless of `level`.
+- Top Error Services runs one instant query per refresh. It groups the error lines
+  from Errors (15m) by service and shows up to eight services, highest count first.
+  The 15 minutes end at the selected range end. When no errors match the selected
+  hosts and services, the ranking is empty.
+- Errors, Top Error Services and Errors and Critical Logs retain the fixed `error|critical|alert|emerg` levels regardless of `level`.
 - Log Volume by Level compares all levels within the selected host/service scope.
 
 When changing the default window, update the provisioned dashboard JSON, the

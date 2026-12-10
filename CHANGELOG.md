@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add Top Error Services (15m) to rank up to eight services by their contribution
+  to the Errors count for the selected hosts and services.
+
 - Add a bounded Top Hosts (15m) dashboard panel (ID 10) next to Top Services: it
   ranks at most 8 hosts by log lines in the 15 minutes up to the end of the selected
   time range and follows the existing host, service and level filters. Log Volume by

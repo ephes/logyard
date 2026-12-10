@@ -55,9 +55,9 @@ REFERENCE_SYNTAX = re.compile(r'["`#{\n$\[\]]')
 # One stream matcher: label, operator, and a double-quoted or backtick string.
 MATCHER = re.compile(r'\s*([A-Za-z_]\w*)\s*(=~|!~|!=|=)\s*("(?:\\.|[^"\\])*"|`[^`]*`)\s*')
 # Panel IDs in the provisioned logyard-home dashboard.
-ERROR_PANEL_IDS = {3, 9}
+ERROR_PANEL_IDS = {3, 9, 11}
 ALL_LEVELS_PANEL_ID = 7
-SPECIALIZED_PANEL_TYPES = {3: "stat", ALL_LEVELS_PANEL_ID: "timeseries", 9: "logs"}
+SPECIALIZED_PANEL_TYPES = {3: "stat", ALL_LEVELS_PANEL_ID: "timeseries", 9: "logs", 11: "bargauge"}
 SURROGATE = re.compile(r"[\ud800-\udfff]")
 
 

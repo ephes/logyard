@@ -54,7 +54,7 @@ It is not intended to replace Explore. It gives operators:
 - lightweight `host` / `service` / `level` filters for the first triage pass
 - live recent-log and error-log panels
 - quick volume/status panels for hosts and services, including bounded
-  Top Services and Top Hosts rankings
+  Top Services, Top Hosts and Top Error Services rankings
 - starter LogQL queries
 - the documented scope and retention policy in the UI
 
@@ -64,7 +64,9 @@ Services and Top Hosts. Top Services (panel 6) and Top Hosts (panel 10) sit
 side by side and rank log lines (unit: lines) per service or host in the 15
 minutes up to the end of the selected time range, showing at most 8 entries;
 Top Hosts helps attribute a volume spike to a producer host. The error panels
-always show their fixed error levels, and Log Volume by Level compares all
+always show their fixed error levels. Top Error Services ranks up to eight services
+by their contribution to Errors (15m), highest count first. With no matching
+errors the ranking is empty. Log Volume by Level compares all
 levels within the selected host/service scope.
 
 Run the offline asset check and regressions from the repository root with
@@ -139,13 +141,14 @@ equality on one source, another alternation order, a broader regex such as
 Each required scope label must appear exactly once per selector in panel targets
 and the three filter dropdown queries, even if a repeated matcher is identical.
 Other labels can combine multiple matchers subject to the existing selector rules.
-Ordinary panels also require `level=~"$level"`. The error panels (IDs 3 and 9)
+Ordinary panels also require `level=~"$level"`. The error panels (IDs 3, 9 and 11)
 require `level=~"error|critical|alert|emerg"`. Log Volume by Level (ID 7) must omit
 level matchers to compare all levels. These exceptions cannot reference `$level`.
-All three specialized panels must be visible when the dashboard opens.
+All four specialized panels must be visible when the dashboard opens.
 Keep them at the top level, including when grouping them under an expanded row.
 ID 3 must be a `stat` panel with `instant` targets, ID 7 a `timeseries` panel with `range`
-targets, and ID 9 a `logs` panel with `range` targets. These roles follow the
+targets, ID 9 a `logs` panel with `range` targets, and ID 11 a `bargauge` with
+`instant` targets. These roles follow the
 panel IDs through title changes.
 All query panels, including saved children of collapsed rows, follow the time
 range selected in the dashboard time picker.

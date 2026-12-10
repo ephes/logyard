@@ -28,7 +28,7 @@ def row(children, collapsed=True):
 
 def required_panels():
     dashboard = json.loads(DEFAULT_PATH.read_text(encoding="utf-8"))
-    panels = [panel for panel in dashboard["panels"] if panel["id"] in (3, 7, 9)]
+    panels = [panel for panel in dashboard["panels"] if panel["id"] in (3, 7, 9, 11)]
     # Keep the provisioned roles clear of the synthetic layouts under test.
     for panel in panels:
         panel["gridPos"]["y"] += 300
@@ -371,7 +371,7 @@ class DashboardAssetTests(unittest.TestCase):
         validate_dashboard(self.dashboard)
 
     def test_specialized_panel_ids_require_query_panels_including_rows(self):
-        for panel_id, expected_type in ((3, "stat"), (7, "timeseries"), (9, "logs")):
+        for panel_id, expected_type in ((3, "stat"), (7, "timeseries"), (9, "logs"), (11, "bargauge")):
             for panel_type in ("text", "row"):
                 for nested in (False, True):
                     with self.subTest(panel_id=panel_id, panel_type=panel_type, nested=nested):
@@ -406,6 +406,7 @@ class DashboardAssetTests(unittest.TestCase):
             (3, "stat", "bargauge"),
             (7, "timeseries", "logs"),
             (9, "logs", "timeseries"),
+            (11, "bargauge", "stat"),
         ):
             with self.subTest(panel_id=panel_id, replacement=replacement):
                 dashboard = copy.deepcopy(self.dashboard)
@@ -434,7 +435,7 @@ class DashboardAssetTests(unittest.TestCase):
 
     def test_specialized_panels_reject_saved_time_overrides(self):
         for field, value in (("timeFrom", "15m"), ("timeShift", "1h")):
-            for panel_id in (3, 7, 9):
+            for panel_id in (3, 7, 9, 11):
                 for nested in (False, True):
                     with self.subTest(field=field, panel_id=panel_id, nested=nested):
                         dashboard = copy.deepcopy(self.dashboard)
@@ -453,7 +454,7 @@ class DashboardAssetTests(unittest.TestCase):
         for cleared in (None, ""):
             with self.subTest(cleared=cleared):
                 for panel in self.dashboard["panels"]:
-                    if panel["id"] in (3, 7, 9):
+                    if panel["id"] in (3, 7, 9, 11):
                         panel["timeFrom"] = cleared
                         panel["timeShift"] = cleared
                 validate_dashboard(self.dashboard)
@@ -774,7 +775,7 @@ class DashboardAssetTests(unittest.TestCase):
     def test_cli_rejects_each_missing_specialized_panel(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "synthetic.json"
-            for panel_id in (3, 7, 9):
+            for panel_id in (3, 7, 9, 11):
                 with self.subTest(panel_id=panel_id):
                     dashboard = dict(self.dashboard, panels=[
                         panel for panel in self.dashboard["panels"] if panel["id"] != panel_id
@@ -1474,12 +1475,13 @@ class DashboardPanelBudgetTests(unittest.TestCase):
                 with self.subTest(nested=nested, count=count):
                     dashboard = self.dashboard_with_panels(count)
                     if nested:
-                        children = dashboard["panels"][3:-2]
+                        required_count = len(required_panels())
+                        children = dashboard["panels"][required_count:-2]
                         inner = row(children)
                         inner["id"] = 2
                         outer = row([inner])
                         outer["id"] = 1
-                        dashboard["panels"] = dashboard["panels"][:3] + [outer]
+                        dashboard["panels"] = dashboard["panels"][:required_count] + [outer]
                     if count == self.LIMIT:
                         validate_dashboard(dashboard)
                     else:
