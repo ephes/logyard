@@ -42,6 +42,17 @@ class DashboardAssetTests(unittest.TestCase):
     def test_committed_dashboard(self):
         validate_dashboard(self.dashboard)
 
+    def test_error_service_ranking_requires_order_bound_group_and_window(self):
+        panel = next(panel for panel in self.dashboard["panels"] if panel["id"] == 11)
+        target = panel["targets"][0]
+        expr = target["expr"]
+        for before, after in (("sort_desc", "sort"), ("topk(8", "topk(9"),
+                              ("by (service)", "by (host)"), ("[15m]", "[5m]")):
+            with self.subTest(change=after):
+                target["expr"] = expr.replace(before, after)
+                with self.assertRaisesRegex(ValueError, "expected descending top 8 services"):
+                    validate_dashboard(self.dashboard)
+
     def test_dashboard_auto_refresh_can_be_explicitly_disabled(self):
         self.dashboard["refresh"] = ""
         validate_dashboard(self.dashboard)

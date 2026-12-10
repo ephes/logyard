@@ -174,6 +174,8 @@ def rank(query, streams, variables):
     Only this dashboard's simple label matchers and the topk/sum/count shape are
     modelled; ties keep the stream order. Returns (label value, lines) pairs.
     """
+    if query.startswith("sort_desc(") and query.endswith(")"):
+        query = query[len("sort_desc("):-1]
     ranking = RANKING.fullmatch(query)
     totals = Counter()
     for stream in streams:
@@ -267,7 +269,9 @@ class TopErrorServicesTests(unittest.TestCase):
 
     def test_instant_ranking_counts_the_same_lines_as_errors(self):
         [errors] = self.panels[3]["targets"]
-        ranking = RANKING.fullmatch(self.target["expr"])
+        inner = self.target["expr"].removeprefix("sort_desc(").removesuffix(")")
+        self.assertEqual(self.target["expr"], f"sort_desc({inner})")
+        ranking = RANKING.fullmatch(inner)
         self.assertIsNotNone(ranking)
         self.assertEqual((ranking["group"], ranking["limit"], ranking["window"]),
                          ("service", "8", "15m"))

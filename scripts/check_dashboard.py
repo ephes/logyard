@@ -405,6 +405,16 @@ def check_target_scope(panel, target, variable_names, *, references):
         require_scope_matchers(matchers, required, context)
         if all_levels and any(name == "level" for name, _, _ in matchers):
             raise ValueError(context + ": volume must compare all levels")
+    if panel_id == 11 and not target.get("hide", False):
+        # The selector was checked above. Pin the visible ranking operations
+        # separately so topk membership also has a guaranteed display order.
+        shape = without_query_comments(query).replace("{" + selectors[0] + "}", "{}", 1)
+        if not re.fullmatch(
+            r"\s*sort_desc\s*\(\s*topk\s*\(\s*8\s*,\s*sum\s+by\s*\(\s*service\s*\)"
+            r"\s*\(\s*count_over_time\s*\(\s*\{\}\s*\[15m\]\s*\)\s*\)\s*\)\s*\)\s*",
+            shape,
+        ):
+            raise ValueError(context + ": expected descending top 8 services by error count over 15m")
     check_scoped_interpolation(query, context)
 
 

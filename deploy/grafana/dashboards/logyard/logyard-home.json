@@ -600,7 +600,7 @@
             "uid": "logyard-loki"
           },
           "editorMode": "code",
-          "expr": "topk(8, sum by (service) (count_over_time({source_type=~\"journald|file\", host=~\"$host\", service=~\"$service\", level=~\"error|critical|alert|emerg\"}[15m])))",
+          "expr": "sort_desc(topk(8, sum by (service) (count_over_time({source_type=~\"journald|file\", host=~\"$host\", service=~\"$service\", level=~\"error|critical|alert|emerg\"}[15m]))))",
           "legendFormat": "{{service}}",
           "queryType": "instant",
           "refId": "A"
