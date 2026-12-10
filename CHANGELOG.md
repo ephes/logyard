@@ -3,7 +3,9 @@
 ## Unreleased
 
 - Add Top Error Services (15m) to rank up to eight services by their contribution
-  to the Errors count for the selected hosts and services.
+  to the Errors count for the selected hosts and services. The asset checker now
+  requires panel 11 to be a visible bar gauge with an instant, error-only ranking
+  in descending order.
 
 - Add a bounded Top Hosts (15m) dashboard panel (ID 10) next to Top Services: it
   ranks at most 8 hosts by log lines in the 15 minutes up to the end of the selected

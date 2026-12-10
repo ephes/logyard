@@ -267,6 +267,15 @@ class TopErrorServicesTests(unittest.TestCase):
         self.panels = {panel["id"]: panel for panel in dashboard["panels"]}
         [self.target] = self.panels[11]["targets"]
 
+    def test_error_ranking_appears_above_the_log_lists(self):
+        panel = self.panels[11]
+        self.assertEqual(panel["title"], "Top Error Services (15m)")
+        self.assertEqual(panel["fieldConfig"]["defaults"]["unit"], "short")
+        self.assertEqual(panel["gridPos"], dict(x=0, y=30, w=24, h=8))
+        self.assertEqual(self.panels[8]["gridPos"]["y"], 38)
+        self.assertEqual(self.panels[9]["gridPos"]["y"], 50)
+        self.assertIn("No entries means no matching errors", panel["description"])
+
     def test_instant_ranking_counts_the_same_lines_as_errors(self):
         [errors] = self.panels[3]["targets"]
         inner = self.target["expr"].removeprefix("sort_desc(").removesuffix(")")
