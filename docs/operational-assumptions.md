@@ -63,8 +63,10 @@ newly ingested logs:
   `error`, `warning`, `notice`, `info`, `debug`), with `info` as the fallback.
 
 Previously ingested values can still appear in the dropdowns until they age out
-of the 14-day retention window. If a quoted value appears, narrow the dashboard
-time range to logs ingested after the producer update.
+of the 14-day retention window. Do not select a value that contains a double
+quote; choose All or another value instead. Narrowing the dashboard time range
+may hide such a value, but Loki can return label values from a wider span than
+the selected range.
 
 ## Retention
 
