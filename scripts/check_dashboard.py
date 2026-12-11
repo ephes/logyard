@@ -252,6 +252,15 @@ def selector_matchers(selector, context):
         position += 1
 
 
+def selector_parts(selector):
+    """The matcher texts of a selector that selector_matchers accepted."""
+    position = 0
+    while position < len(selector):
+        match = MATCHER.match(selector, position)
+        yield match.group()
+        position = match.end() + 1
+
+
 def selector_reference(name, quote=None):
     """Only default Loki interpolation inside double-quoted LogQL strings.
 
@@ -406,9 +415,12 @@ def check_target_scope(panel, target, variable_names, *, references):
         matchers = selector_matchers(selector, context)
         require_scope_matchers(matchers, required, context)
         if error_count:
+            # The traffic selector repeats the scope matchers verbatim, quotes
+            # included: Loki reads escapes and newlines differently in "..." and `...`.
+            literals = sorted(MATCHER.match(part).groups() for part in selector_parts(selector))
             if index == 0:
-                traffic_scope = sorted(m for m in matchers if m[0] != "level")
-            elif sorted(matchers) != traffic_scope:
+                traffic_scope = [m for m in literals if m[0] != "level"]
+            elif literals != traffic_scope:
                 raise ValueError(context + ": error and traffic selectors must have the same scope")
         if all_levels and any(name == "level" for name, _, _ in matchers):
             raise ValueError(context + ": volume must compare all levels")

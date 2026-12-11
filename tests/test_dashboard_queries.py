@@ -354,11 +354,19 @@ class ErrorCountTests(unittest.TestCase):
             (errors + " or " + traffic.replace("[15m]", "[5m]"), shape),
             (errors + " or " + traffic.replace("{", '{level="info", '), scope),
             (original.replace("{", '{region="local", ', 1), scope),
+            (original.replace("{", '{region="\\x65ast", ', 1).replace(" or sum(count_over_time({",
+                                                                    " or sum(count_over_time({region=`\\x65ast`, "),
+             scope),
         ):
             with self.subTest(broken=broken):
                 self.target["expr"] = broken
                 with self.assertRaisesRegex(ValueError, diagnostic):
                     validate_dashboard(self.dashboard)
+        # The scope repeats verbatim, so even an equivalent delimiter is rejected.
+        self.target["expr"] = errors + " or " + traffic.replace('source_type=~"journald|file"',
+                                                                "source_type=~`journald|file`")
+        with self.assertRaisesRegex(ValueError, scope):
+            validate_dashboard(self.dashboard)
 
 
 class TopErrorServicesTests(unittest.TestCase):

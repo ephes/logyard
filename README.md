@@ -154,7 +154,9 @@ Other labels can combine multiple matchers subject to the existing selector rule
 Ordinary panels also require `level=~"$level"`. The error panels (IDs 3, 9 and 11)
 count errors with `level=~"error|critical|alert|emerg"`. Panel 3 has one visible
 target. Its second selector omits the level matcher so the panel can display
-zero when logs arrived in the same scope and 15-minute window. An empty
+zero when logs arrived in the same scope and 15-minute window. That selector
+repeats the other scope matchers of the first one verbatim, including their
+quote delimiters. An empty
 window yields no data. Log Volume by Level (ID 7) must omit
 level matchers to compare all levels. These exceptions cannot reference `$level`.
 All four specialized panels must be visible when the dashboard opens.
