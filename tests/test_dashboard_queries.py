@@ -191,9 +191,11 @@ class DashboardQueryTests(unittest.TestCase):
                     with self.subTest(panel=panel["title"], env=env, streams=len(data)):
                         values = dict(environment=re.escape(env) if env else ".*",
                                       host=".*", service="shared", level="info")
-                        expected = [s for s in data if (env is None or s["environment"] == env)
-                                    and s["level"] in levels and s["source_type"] in ("journald", "file")]
-                        for selector in stream_selectors(query):
+                        for i, selector in enumerate(stream_selectors(query)):
+                            selected_levels = {"info", "error"} if panel["id"] == 3 and i == 1 else levels
+                            expected = [s for s in data if (env is None or s["environment"] == env)
+                                        and s["level"] in selected_levels
+                                        and s["source_type"] in ("journald", "file")]
                             selected = data
                             for label, op, value in selector_matchers(selector, "test"):
                                 self.assertEqual(op, "=~")
@@ -308,6 +310,50 @@ class TopHostsPanelTests(unittest.TestCase):
         self.assertEqual([host for host, _ in ranked], [f"host-{index:02}" for index in range(12, 4, -1)])
 
 
+class ErrorCountTests(unittest.TestCase):
+    def setUp(self):
+        self.dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))
+        self.panel = next(p for p in self.dashboard["panels"] if p["id"] == 3)
+        [self.target] = self.panel["targets"]
+
+    def test_scoped_windows(self):
+        count = r"sum\(count_over_time\(\{([^{}]+)\}\[15m\]\)\)"
+        query = re.fullmatch(count + r" or " + count + r" \* 0", self.target["expr"])
+        self.assertIsNotNone(query)
+        errors, traffic = [selector_matchers(selector, "test") for selector in query.groups()]
+        variables = dict(environment="prod", host="a", service="web", level="info")
+        info = dict(variables, source_type="file")
+        outside = [dict(info, **{label: "other"}, level="critical")
+                   for label in ("environment", "host", "service", "source_type")]
+
+        def sample(matchers, lines):
+            hits = sum(all(op == "=~" and re.fullmatch(variables.get(value[1:], value), line[label])
+                           for label, op, value in matchers) for line in lines)
+            return hits or None
+
+        for window, expected in (([info], 0), ([info, dict(info, level="alert"),
+                                                dict(info, level="error", source_type="journald")], 2),
+                                 ([], None)):
+            with self.subTest(expected=expected):
+                lines = window + outside
+                measured = sample(errors, lines)
+                delivered = sample(traffic, lines)
+                fallback = None if delivered is None else delivered * 0
+                self.assertEqual(measured if measured is not None else fallback, expected)
+
+    def test_checker_requires_traffic_backed_zero(self):
+        original = self.target["expr"]
+        errors, _, traffic = original.partition(" or ")
+        for broken in (errors, errors + " or vector(0)", original.replace(" * 0", " * 1"),
+                       errors + " or " + traffic.replace("[15m]", "[5m]"),
+                       errors + " or " + traffic.replace("{", '{level="info", '),
+                       original.replace("{", '{region="local", ', 1)):
+            with self.subTest(broken=broken):
+                self.target["expr"] = broken
+                with self.assertRaisesRegex(ValueError, "scope"):
+                    validate_dashboard(self.dashboard)
+
+
 class TopErrorServicesTests(unittest.TestCase):
     def setUp(self):
         dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))
@@ -331,7 +377,7 @@ class TopErrorServicesTests(unittest.TestCase):
         self.assertIsNotNone(ranking)
         self.assertEqual((ranking["group"], ranking["limit"], ranking["window"]),
                          ("service", "8", "15m"))
-        self.assertEqual(errors["expr"], 'sum(count_over_time({' + ranking["selector"] + '}[15m]))')
+        self.assertEqual(errors["expr"].partition(" or ")[0], 'sum(count_over_time({' + ranking["selector"] + '}[15m]))')
         self.assertEqual(self.target["legendFormat"], "{{service}}")
         self.assertEqual(self.target["queryType"], "instant")
 
@@ -703,7 +749,7 @@ class DashboardTargetScopeTests(unittest.TestCase):
         dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))
         extra_matchers = 'region=~"prod|staging", region!="staging", ' * 64
         for _, target in query_targets(dashboard["panels"]):
-            target["expr"] = target["expr"].replace("{", "{" + extra_matchers, 1)
+            target["expr"] = target["expr"].replace("{", "{" + extra_matchers)
         for variable in dashboard["templating"]["list"]:
             query = variable["query"].replace("{", "{" + extra_matchers, 1)
             variable.update(query=query, definition=query)
@@ -926,6 +972,8 @@ class DashboardTargetScopeTests(unittest.TestCase):
             helper = copy.deepcopy(panel["targets"][0])
             helper.update(refId="B", hide=True)
             # Repeated refIds across panels and reordered targets remain supported.
+            if panel["id"] == 3:
+                helper["expr"] = helper["expr"].partition(" or ")[0]
             helper["expr"] += " or " + helper["expr"]
             panel["targets"].insert(0, helper)
         validate_dashboard(dashboard)

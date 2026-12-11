@@ -152,7 +152,10 @@ Each required scope label must appear exactly once per selector in panel targets
 and the four filter dropdown queries, even if a repeated matcher is identical.
 Other labels can combine multiple matchers subject to the existing selector rules.
 Ordinary panels also require `level=~"$level"`. The error panels (IDs 3, 9 and 11)
-require `level=~"error|critical|alert|emerg"`. Log Volume by Level (ID 7) must omit
+count errors with `level=~"error|critical|alert|emerg"`. Panel 3 has one visible
+target. Its second selector omits the level matcher so the panel can display
+zero when logs arrived in the same scope and 15-minute window. An empty
+window yields no data. Log Volume by Level (ID 7) must omit
 level matchers to compare all levels. These exceptions cannot reference `$level`.
 All four specialized panels must be visible when the dashboard opens.
 Keep them at the top level, including when grouping them under an expanded row.

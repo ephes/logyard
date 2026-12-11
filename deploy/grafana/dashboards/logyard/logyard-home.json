@@ -184,7 +184,7 @@
             "uid": "logyard-loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({source_type=~\"journald|file\", environment=~\"$environment\", host=~\"$host\", service=~\"$service\", level=~\"error|critical|alert|emerg\"}[15m]))",
+          "expr": "sum(count_over_time({source_type=~\"journald|file\", environment=~\"$environment\", host=~\"$host\", service=~\"$service\", level=~\"error|critical|alert|emerg\"}[15m])) or sum(count_over_time({source_type=~\"journald|file\", environment=~\"$environment\", host=~\"$host\", service=~\"$service\"}[15m])) * 0",
           "legendFormat": "errors",
           "queryType": "instant",
           "refId": "A"

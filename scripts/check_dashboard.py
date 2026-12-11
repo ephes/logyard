@@ -399,11 +399,28 @@ def check_target_scope(panel, target, variable_names, *, references):
         # would end the comment, so comment references count here.
         if "level" in references:
             raise ValueError(context + ": unexpected level variable")
-    for selector in selectors:
+    error_count = panel_id == 3 and not target.get("hide", False)
+    for index, selector in enumerate(selectors):
+        if error_count and index == 1:
+            del required["level"]  # The fallback counts traffic at every level.
         matchers = selector_matchers(selector, context)
         require_scope_matchers(matchers, required, context)
+        if error_count:
+            if index == 0:
+                traffic_scope = sorted(m for m in matchers if m[0] != "level")
+            elif sorted(matchers) != traffic_scope:
+                raise ValueError(context + ": error and traffic selectors must have the same scope")
         if all_levels and any(name == "level" for name, _, _ in matchers):
             raise ValueError(context + ": volume must compare all levels")
+    if error_count:
+        if len(selectors) != 2:
+            raise ValueError(context + ": expected error and traffic selectors")
+        shape = without_query_comments(query)
+        for selector in selectors:
+            shape = shape.replace("{" + selector + "}", "{}", 1)
+        count = r"sum\s*\(\s*count_over_time\s*\(\s*\{\}\s*\[15m\]\s*\)\s*\)"
+        if not re.fullmatch(rf"\s*{count}\s*or\s*{count}\s*\*\s*0\s*", shape):
+            raise ValueError(context + ": expected error count or zero from traffic over 15m")
     if panel_id == 11 and not target.get("hide", False):
         # The selector was checked above. Pin the visible ranking operations
         # separately so topk membership also has a guaranteed display order.
@@ -649,6 +666,8 @@ def validate_dashboard(dashboard):
                     check_target_scope(panel, target, names, references=references)
                 visible_targets = sum(not target.get("hide", False) for target in targets)
                 require(visible_targets, f"panel {panel_id}: needs at least one visible target")
+                require(panel["id"] != 3 or visible_targets == 1,
+                        f"panel {panel_id}: error count needs exactly one visible target")
                 # Each target ranks its own top 8; two would break the bound and order.
                 require(panel["id"] != 11 or visible_targets == 1,
                         f"panel {panel_id}: error ranking needs exactly one visible target")

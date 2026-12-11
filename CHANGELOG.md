@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Show zero in Errors (15m) when selected logs arrived without errors. An empty
+  selection or a window without log traffic still yields no data.
+
 - Point operators to the Explore action on Errors and Critical Logs, which carries
   the filtered error query and time range into Explore. Environment, host and
   service now support multiple selections.
