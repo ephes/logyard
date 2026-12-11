@@ -344,13 +344,20 @@ class ErrorCountTests(unittest.TestCase):
     def test_checker_requires_traffic_backed_zero(self):
         original = self.target["expr"]
         errors, _, traffic = original.partition(" or ")
-        for broken in (errors, errors + " or vector(0)", original.replace(" * 0", " * 1"),
-                       errors + " or " + traffic.replace("[15m]", "[5m]"),
-                       errors + " or " + traffic.replace("{", '{level="info", '),
-                       original.replace("{", '{region="local", ', 1)):
+        selectors = "expected error and traffic selectors"
+        shape = "expected error count or zero from traffic over 15m"
+        scope = "must have the same scope"
+        for broken, diagnostic in (
+            (errors, selectors),
+            (errors + " or vector(0)", selectors),
+            (original.replace(" * 0", " * 1"), shape),
+            (errors + " or " + traffic.replace("[15m]", "[5m]"), shape),
+            (errors + " or " + traffic.replace("{", '{level="info", '), scope),
+            (original.replace("{", '{region="local", ', 1), scope),
+        ):
             with self.subTest(broken=broken):
                 self.target["expr"] = broken
-                with self.assertRaisesRegex(ValueError, "scope"):
+                with self.assertRaisesRegex(ValueError, diagnostic):
                     validate_dashboard(self.dashboard)
 
 
