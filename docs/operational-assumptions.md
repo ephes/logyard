@@ -23,7 +23,8 @@ These assumptions are intentionally small and explicit so the deployment path st
   the end of the selected time range, even when the selected range is shorter. The fixed
   15-minute lookback limits the lines Loki counts on each 10s auto-refresh; `topk(8, ...)`
   limits only the returned series to 8 entries each, after Loki has aggregated every
-  matching group.
+  matching group. `sort_desc` puts the highest count first: Loki returns the series of a
+  bare `topk` in label order.
 - Errors (15m) shows zero when the selected environment, host and service delivered
   logs without any of the four error levels. With no matching traffic the panel
   shows no data. A Loki query failure remains visible as a datasource error.

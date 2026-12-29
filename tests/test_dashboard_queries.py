@@ -206,8 +206,8 @@ class DashboardQueryTests(unittest.TestCase):
 
 TOP_HOSTS_ID = 10
 TOP_HOSTS_EXPR = (
-    'topk(8, sum by (host) (count_over_time({source_type=~"journald|file", environment=~"$environment", '
-    'host=~"$host", service=~"$service", level=~"$level"}[15m])))'
+    'sort_desc(topk(8, sum by (host) (count_over_time({source_type=~"journald|file", environment=~"$environment", '
+    'host=~"$host", service=~"$service", level=~"$level"}[15m]))))'
 )
 # The ranking shape shared by Top Services and Top Hosts: a bounded instant
 # ranking of line counts per label value over a fixed window.
@@ -221,9 +221,12 @@ def rank(query, streams, variables):
     """Evaluate a RANKING query over weighted synthetic streams.
 
     Only this dashboard's simple label matchers and the topk/sum/count shape are
-    modelled; ties keep the stream order. Returns (label value, lines) pairs.
+    modelled; ties keep the stream order. Like Loki, topk alone only selects the
+    series and returns them by label; sort_desc orders them by count. Returns
+    (label value, lines) pairs.
     """
-    if query.startswith("sort_desc(") and query.endswith(")"):
+    ordered = query.startswith("sort_desc(") and query.endswith(")")
+    if ordered:
         query = query[len("sort_desc("):-1]
     ranking = RANKING.fullmatch(query)
     totals = Counter()
@@ -233,7 +236,8 @@ def rank(query, streams, variables):
                 if operator == "=~" else stream[label] == value)
                for label, operator, value in selector_matchers(ranking["selector"], "test")):
             totals[stream[ranking["group"]]] += stream["lines"]
-    return totals.most_common(int(ranking["limit"]))
+    top = totals.most_common(int(ranking["limit"]))
+    return top if ordered else sorted(top)
 
 
 class TopHostsPanelTests(unittest.TestCase):
@@ -262,7 +266,7 @@ class TopHostsPanelTests(unittest.TestCase):
         self.assertEqual(target["legendFormat"], "{{host}}")
         self.assertEqual(target["datasource"], dict(type="loki", uid="logyard-loki"))
         self.assertFalse(target.get("hide", False))
-        ranking = RANKING.fullmatch(target["expr"])
+        ranking = RANKING.fullmatch(target["expr"].removeprefix("sort_desc(").removesuffix(")"))
         # Bounded rows and window keep the extra query cheap at the 10s refresh.
         self.assertEqual((ranking["limit"], ranking["group"], ranking["window"]), ("8", "host", "15m"))
         # Derived from Top Services: same filters, bound and window, grouped by host.
@@ -298,6 +302,9 @@ class TopHostsPanelTests(unittest.TestCase):
                          [("host-b", 7), ("host-a", 1)])
         self.assertEqual(rank(expr, streams, dict(everything, level="error")), [("host-b", 2)])
         self.assertEqual(rank(expr, streams, dict(everything, host="host-a")), [("host-a", 6)])
+        # Top Services orders its bars the same way.
+        [services] = self.panels[6]["targets"]
+        self.assertEqual(rank(services["expr"], streams, everything), [("service-b", 8), ("service-a", 7)])
 
     def test_ranking_shows_at_most_eight_hosts(self):
         streams = [

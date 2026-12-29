@@ -65,7 +65,8 @@ are still available. If none remain, the filter falls back to All. The `level` f
 also applies to Recent Logs, Log Lines, Active Services, Active Hosts, Top
 Services and Top Hosts. Top Services (panel 6) and Top Hosts (panel 10) sit
 side by side and rank log lines (unit: lines) per service or host in the 15
-minutes up to the end of the selected time range, showing at most 8 entries;
+minutes up to the end of the selected time range, highest count first, showing
+at most 8 entries;
 Top Hosts helps attribute a volume spike to a producer host. The error panels
 always show their fixed error levels. Top Error Services ranks up to eight services
 by their contribution to Errors (15m), highest count first. With no matching

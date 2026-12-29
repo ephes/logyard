@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Order the bars of Top Services and Top Hosts by log lines, highest first. Loki
+  returned them alphabetically, so the busiest entry could be anywhere in the list.
+
 - Show zero in Errors (15m) when selected logs arrived without errors. An empty
   selection or a window without log traffic still yields no data.
 
