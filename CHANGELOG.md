@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Bound the checker processes started by the regression tests by their own CPU time
+  instead of five seconds of wall clock, so a busy host no longer causes false
+  timeouts. Every such process is now bounded; two tests had no limit.
+
 - Order the bars of Top Services and Top Hosts by log lines, highest first. Loki
   returned them alphabetically, so the busiest entry could be anywhere in the list.
 

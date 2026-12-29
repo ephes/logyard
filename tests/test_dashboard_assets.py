@@ -18,6 +18,33 @@ from unittest.mock import Mock, call, patch
 from scripts import check_dashboard
 from scripts.check_dashboard import DEFAULT_PATH, diagnostic_text, main, validate_dashboard
 
+try:
+    import resource
+except ImportError:  # Not available on non-POSIX platforms.
+    resource = None
+
+
+CLI_CPU_SECONDS = 5
+
+
+def limit_cli_cpu():
+    hard = resource.getrlimit(resource.RLIMIT_CPU)[1]
+    resource.setrlimit(resource.RLIMIT_CPU, (CLI_CPU_SECONDS, hard))
+
+
+def run_checker(path, *, entry=("-m", "scripts.check_dashboard"),
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=None):
+    """Run the checker in its own process with a bound on its own work.
+
+    A runaway checker exhausts its CPU time on any host. The wall clock also
+    counts waiting on a busy host, so it only catches a checker that blocks.
+    """
+    return subprocess.run(
+        [sys.executable, *entry, str(path)],
+        cwd=DEFAULT_PATH.parents[4], stdout=stdout, stderr=stderr, text=True, timeout=60, env=env,
+        preexec_fn=limit_cli_cpu if resource else None,
+    )
+
 
 def row(children, collapsed=True):
     return dict(
@@ -801,10 +828,7 @@ class DashboardAssetTests(unittest.TestCase):
             path = Path(directory) / "synthetic.json"
             for content in ("{", "[]", json.dumps(invalid)):
                 path.write_text(content, encoding="utf-8")
-                result = subprocess.run(
-                    [sys.executable, "-m", "scripts.check_dashboard", str(path)],
-                    cwd=DEFAULT_PATH.parents[4], capture_output=True, text=True,
-                )
+                result = run_checker(path)
                 with self.subTest(content=content[:20]):
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn("Invalid dashboard", result.stderr)
@@ -819,10 +843,7 @@ class DashboardAssetTests(unittest.TestCase):
                         panel for panel in self.dashboard["panels"] if panel["id"] != panel_id
                     ])
                     path.write_text(json.dumps(dashboard), encoding="utf-8")
-                    result = subprocess.run(
-                        [sys.executable, "-m", "scripts.check_dashboard", str(path)],
-                        cwd=DEFAULT_PATH.parents[4], capture_output=True, text=True, timeout=5,
-                    )
+                    result = run_checker(path)
                     self.assertEqual(result.returncode, 1)
                     self.assertIn(f"missing required panel {panel_id}", result.stderr)
 
@@ -923,12 +944,10 @@ class DashboardVariableGraphTests(unittest.TestCase):
             path.write_bytes(content)
             # The chain is longer than this recursion limit, so the dependency
             # walk must stay iterative.
-            result = subprocess.run(
-                [sys.executable, "-c",
-                 "import sys; from scripts.check_dashboard import main; "
-                 "sys.setrecursionlimit(128); sys.exit(main())", str(path)],
-                cwd=DEFAULT_PATH.parents[4], capture_output=True, text=True, timeout=5,
-            )
+            result = run_checker(path, entry=(
+                "-c", "import sys; from scripts.check_dashboard import main; "
+                      "sys.setrecursionlimit(128); sys.exit(main())",
+            ))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, "")
 
@@ -1007,10 +1026,7 @@ class DashboardAdmissionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "synthetic.json"
             path.write_bytes(content)
-            return subprocess.run(
-                [sys.executable, "-m", "scripts.check_dashboard", str(path)],
-                cwd=DEFAULT_PATH.parents[4], stdout=stdout, stderr=stderr, text=True, timeout=5, env=env,
-            )
+            return run_checker(path, stdout=stdout, stderr=stderr, env=env)
 
     def run_cli_with_closed_pipe(self, content, stream):
         read_fd, write_fd = os.pipe()
@@ -1137,10 +1153,7 @@ class DashboardAdmissionTests(unittest.TestCase):
                 path = Path(directory) / (controls.replace("/", "_") + ".json")
                 content = json.dumps(dashboard).encode("utf-8")
                 path.write_bytes(content)
-                result = subprocess.run(
-                    [sys.executable, "-m", "scripts.check_dashboard", str(path)],
-                    cwd=DEFAULT_PATH.parents[4], capture_output=True, text=True, timeout=5,
-                )
+                result = run_checker(path)
                 self.assert_invalid(result, diagnostic)
                 self.assertLessEqual(len(result.stderr.encode("utf-8")), 1024)
                 self.assertEqual(result.stderr.count("\n"), 1)
@@ -1619,10 +1632,7 @@ class DashboardDepthTests(unittest.TestCase):
             path = Path(directory) / "synthetic.json"
             for content in contents:
                 path.write_text(content, encoding="utf-8")
-                result = subprocess.run(
-                    [sys.executable, "-m", "scripts.check_dashboard", str(path)],
-                    cwd=DEFAULT_PATH.parents[4], capture_output=True, text=True,
-                )
+                result = run_checker(path)
                 with self.subTest(prefix=content[:40]):
                     self.assertEqual(result.returncode, 1)
                     self.assertIn("Invalid dashboard", result.stderr)
