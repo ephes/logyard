@@ -43,6 +43,10 @@ deploy/
         logyard-home.json
 docs/
   operational-assumptions.md
+scripts/
+  check_dashboard.py
+tests/
+  fixtures/
 ```
 
 ## Grafana Assets
